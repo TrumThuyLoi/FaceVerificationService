@@ -1,0 +1,19 @@
+flowchart TB
+    client(["Client<br/>(hệ thống gọi API)"])
+
+    subgraph compose["Docker Compose"]
+        subgraph app["App Container"]
+            api["FastAPI<br/>POST /verify · POST /drivers/register<br/>GET /health"]
+            core["Orchestrators · AI verify / register pipeline · Repositories"]
+            api --> core
+        end
+        pg[("PostgreSQL 16<br/>+ pgvector")]
+        minio[("MinIO<br/>S3-compatible")]
+    end
+
+    models[("model_storage volume<br/>insightface/buffalo_l<br/>anti_spoofing/MiniFASNetV2")]
+
+    client -->|"X-API-Key (POST)"| api
+    core --> pg
+    core --> minio
+    models -.->|mount → /app/models| app

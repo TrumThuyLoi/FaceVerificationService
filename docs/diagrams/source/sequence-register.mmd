@@ -1,0 +1,32 @@
+sequenceDiagram
+    participant C as Client
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    participant O as DriverRegistrationService
+    participant AI as AI Services
+    participant S3 as MinIO
+
+    C->>API: POST /drivers/register
+    alt INVALID_IMAGE
+        API-->>C: success false
+        Note over API,DB: Background — audit PostgreSQL only
+        API->>DB: RegisterRequestRepository
+    else ảnh hợp lệ
+        API->>DB: DriverRepository — driver_id đã tồn tại?
+        alt DRIVER_ALREADY_EXISTS
+            Note over API: processing_time_ms = 0
+            API-->>C: success false
+        else chưa đăng ký
+            API->>O: register()
+            O->>AI: AI register pipeline: detect → anti-spoof → align → embed
+            alt thành công
+                O->>DB: DriverRepository — embedding + metadata
+                O->>S3: ImageStorageService — ảnh reference (sync)
+            end
+            O-->>API: kết quả
+            API-->>C: response ngay
+        end
+        Note over API,S3: Background — audit PostgreSQL + MinIO
+        API->>S3: upload ảnh audit
+        API->>DB: RegisterRequestRepository
+    end

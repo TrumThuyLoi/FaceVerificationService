@@ -1,0 +1,42 @@
+{
+  "dataset": "CFBD",
+  "manifest_path": "/home/DVX/FaceVerificationService/data/manifest.csv",
+  "model_count": 117,
+  "probe_count": 1989,
+  "thresholds": {
+    "face_match_threshold": 0.25,
+    "anti_spoof_threshold": 0.3,
+    "max_far": 0.01,
+    "max_eer": 0.05,
+    "max_bpcer": 0.1
+  },
+  "accuracy": {
+    "face_match_threshold": 0.25,
+    "anti_spoof_threshold": 0.3,
+    "genuine_count": 1947,
+    "impostor_count": 225852,
+    "live_count": 2064,
+    "far": 0.016927014150859857,
+    "frr": 0.017976373908577297,
+    "eer": 0.017425127959902947,
+    "eer_threshold": 0.2489626556634903,
+    "bpcer": 0.01986434108527132,
+    "skipped_no_face": 42,
+    "skipped_other": 0
+  },
+  "gates": {
+    "far": false,
+    "eer": true,
+    "bpcer": true
+  },
+  "latency": {
+    "warmup_count": 10,
+    "sample_count": 98,
+    "total_ms": {"mean": 431.0, "p50": 430.8, "p95": 473.3},
+    "detect_ms": {"mean": 312.7, "p50": 307.1, "p95": 357.7},
+    "anti_spoof_ms": {"mean": 38.3, "p50": 32.0, "p95": 70.8},
+    "align_ms": {"mean": 0.7, "p50": 0.7, "p95": 0.9},
+    "embed_ms": {"mean": 79.2, "p50": 79.1, "p95": 110.8},
+    "match_ms": {"mean": 0.0, "p50": 0.0, "p95": 0.1}
+  }
+}

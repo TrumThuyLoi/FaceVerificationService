@@ -1,0 +1,20 @@
+# Local PII datasets — mount separately (see data/README.md)
+data/CFBD/
+data/CFBD_spoof/
+
+# PII fixture subsets (smoke JPEGs at tests/fixtures/images/*.jpg stay committed)
+tests/fixtures/images/genuine/**
+tests/fixtures/images/impostor/**
+tests/fixtures/images/spoof/**
+tests/fixtures/images/multi_face/**
+
+# Downloaded ONNX weights (see models/README.md, scripts/fetch_models.py)
+models/
+
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+backups/

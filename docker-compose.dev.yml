@@ -1,0 +1,9 @@
+# Dev/test overlay — bind-mount repo (tests/, models/, data/) for in-container pytest.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml ...
+services:
+  app:
+    volumes: !override
+      - .:/app
+    environment:
+      INSIGHTFACE_BUFFALO_L_PATH: /app/models/insightface/buffalo_l
+      DATASET_CFBD_PATH: /app/data/CFBD

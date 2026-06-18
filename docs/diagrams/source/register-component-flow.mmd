@@ -1,0 +1,63 @@
+%%{init: {"flowchart": {"defaultRenderer": "elk"}} }%%
+flowchart TB
+    client(["Client"])
+
+    subgraph app["App Container"]
+        direction TB
+        r1["FastAPI /drivers/register<br/>1. X-API-Key, validate<br/>2. tạo request_id"]
+        rInvalid["INVALID_IMAGE<br/>→ response (dừng)"]
+        r3["DriverRepository<br/>3. driver_id đăng ký chưa?"]
+        rExists["DRIVER_ALREADY_EXISTS<br/>processing_time_ms = 0"]
+        r4["DriverRegistrationService<br/>4. gọi AI register pipeline, early exit<br/>đo processing_time_ms"]
+
+        subgraph rPipeline["AI register pipeline"]
+            direction TB
+            rFD[FaceDetector]
+            rAS[AntiSpoofing]
+            rFA[FaceAlignment]
+            rFE["FaceEmbedding<br/>normalize L2"]
+            rNoFace["NO_FACE_DETECTED<br/>(dừng pipeline)"]
+            rSpoof["SPOOF_DETECTED<br/>(dừng pipeline)"]
+            rAlignFail["ALIGNMENT_FAILED<br/>(dừng pipeline)"]
+            rEmbedFail["EMBEDDING_FAILED<br/>(dừng pipeline)"]
+
+            rFD --> rAS --> rFA --> rFE
+            rFD --> rNoFace
+            rAS --> rSpoof
+            rFA --> rAlignFail
+            rFE --> rEmbedFail
+        end
+
+        r5["DriverRepository<br/>5. vector(512) sync<br/>ghi drivers (PostgreSQL)"]
+        r6["ImageStorageService<br/>6. ảnh gốc — sync<br/>upload reference (MinIO)"]
+        r7["FastAPI<br/>7. response ngay"]
+        r8["RegisterRequestRepository<br/>8. insert audit PostgreSQL"]
+        r9["ImageStorageService<br/>9. upload ảnh audit MinIO"]
+
+        r1 -->|ảnh không hợp lệ| rInvalid
+        rInvalid --> r7
+        r1 -->|ảnh hợp lệ| r3
+        r3 -->|rồi| rExists
+        rExists --> r7
+        r3 -->|chưa| r4
+        r4 --> rPipeline
+        rFE -->|thành công| r5
+        r5 --> r6
+        r6 --> r7
+        rNoFace --> r7
+        rSpoof --> r7
+        rAlignFail --> r7
+        rEmbedFail --> r7
+        r7 -.->|background: mọi request| r8
+        r7 -.->|background: không INVALID_IMAGE| r9
+    end
+
+    rPG[("PostgreSQL<br/>drivers (5)<br/>register_requests (8)")]
+    rRefMinIO[("MinIO<br/>MINIO_BUCKET_DRIVERS<br/>reference (6)<br/>{driver_id}/reference.jpg")]
+    rAuditMinIO[("MinIO<br/>MINIO_BUCKET_REGISTER<br/>audit (9)<br/>{yyyy}/{mm}/{dd}/{request_id}.jpg")]
+
+    client -->|"POST /drivers/register (driver_id, full_name, image)<br/>Header: X-API-Key"| r1
+    r5 --> rPG
+    r6 --> rRefMinIO
+    r8 --> rPG
+    r9 --> rAuditMinIO

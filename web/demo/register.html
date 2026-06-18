@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng ký — Face Verification Demo</title>
+  <link rel="stylesheet" href="/demo/static/styles.css?v=2">
+</head>
+<body>
+  <div class="shell">
+    <header class="brand">
+      <div class="brand-icon" aria-hidden="true">👤</div>
+      <div class="brand-text">
+        <h1>Face Verification Demo</h1>
+        <p>Tài khoản demo nội bộ</p>
+      </div>
+    </header>
+
+    <nav class="nav nav-public">
+      <a href="/demo/register" class="active">Đăng ký</a>
+      <a href="/demo/login">Đăng nhập</a>
+    </nav>
+
+    <div class="card">
+      <h2>Đăng ký tài khoản</h2>
+      <p class="subtitle">Tạo user demo để truy cập trang xác thực khuôn mặt.</p>
+
+      <!--FLASH-->
+
+      <form method="post" action="/demo/register">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" required maxlength="64"
+                 autocomplete="username" placeholder="vd: demo_user" value="<!--USERNAME-->">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required minlength="8"
+                 autocomplete="new-password" placeholder="Tối thiểu 8 ký tự">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Tạo tài khoản</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/demo/static/demo-common.js?v=1"></script>
+  <script src="/demo/static/register.js?v=1" defer></script>
+</body>
+</html>

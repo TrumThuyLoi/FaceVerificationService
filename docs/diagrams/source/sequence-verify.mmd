@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant C as Client
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    participant O as FaceVerificationService
+    participant AI as AI Services
+    participant S3 as MinIO
+
+    C->>API: POST /verify (driver_id, image)
+    alt INVALID_IMAGE
+        API-->>C: success false
+        Note over API,DB: Background — audit PostgreSQL only
+        API->>DB: VerifyRequestRepository
+    else ảnh hợp lệ
+        API->>DB: DriverRepository — driver tồn tại?
+        alt DRIVER_NOT_FOUND
+            Note over API: processing_time_ms = 0
+            API-->>C: success false
+        else driver tồn tại
+            API->>O: verify()
+            O->>AI: AI verify pipeline: detect → anti-spoof → align → embed → match
+            O-->>API: kết quả
+            API-->>C: response ngay
+        end
+        Note over API,S3: Background — audit PostgreSQL + MinIO
+        API->>S3: upload ảnh audit
+        API->>DB: VerifyRequestRepository
+    end

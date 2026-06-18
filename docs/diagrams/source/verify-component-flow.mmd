@@ -1,0 +1,63 @@
+%%{init: {"flowchart": {"defaultRenderer": "elk"}} }%%
+flowchart TB
+    client(["Client"])
+
+    subgraph app["App Container"]
+        direction TB
+        v1["FastAPI /verify<br/>1. X-API-Key, validate<br/>2. tạo request_id"]
+        vInvalid["INVALID_IMAGE<br/>→ response (dừng)"]
+        v3["DriverRepository<br/>3. driver_id tồn tại?"]
+        vNotFound["DRIVER_NOT_FOUND<br/>processing_time_ms = 0"]
+        v4["FaceVerificationService<br/>4. gọi AI verify pipeline, early exit<br/>đo processing_time_ms"]
+
+        subgraph vPipeline["AI verify pipeline"]
+            direction TB
+            vFD[FaceDetector]
+            vAS[AntiSpoofing]
+            vFA[FaceAlignment]
+            vFE[FaceEmbedding]
+            v5["DriverRepository<br/>load reference_embedding"]
+            vFM["FaceMatching<br/>cosine + threshold"]
+            v7r["Kết quả: verified | not_match (success: true)<br/>hoặc lỗi pipeline (success: false)"]
+            vNoFace["NO_FACE_DETECTED<br/>(dừng pipeline)"]
+            vSpoof["SPOOF_DETECTED<br/>(dừng pipeline)"]
+            vAlignFail["ALIGNMENT_FAILED<br/>(dừng pipeline)"]
+            vEmbedFail["EMBEDDING_FAILED<br/>(dừng pipeline)"]
+
+            vFD --> vAS --> vFA --> vFE
+            vFE --> v5
+            v5 --> vFM
+            vFM --> v7r
+            vFD --> vNoFace
+            vAS --> vSpoof
+            vFA --> vAlignFail
+            vFE --> vEmbedFail
+            vNoFace --> v7r
+            vSpoof --> v7r
+            vAlignFail --> v7r
+            vEmbedFail --> v7r
+        end
+
+        v7["FastAPI<br/>8. response ngay"]
+        v8["VerifyRequestRepository<br/>9. insert audit PostgreSQL"]
+        v9["ImageStorageService<br/>10. upload ảnh audit MinIO"]
+
+        v1 -->|ảnh không hợp lệ| vInvalid
+        vInvalid --> v7
+        v1 -->|ảnh hợp lệ| v3
+        v3 -->|không| vNotFound
+        v3 -->|có| v4
+        v4 --> vPipeline
+        v7r --> v7
+        vNotFound --> v7
+        v7 -.->|background: mọi request| v8
+        v7 -.->|background: chỉ áp dụng với ảnh không bị INVALID_IMAGE| v9
+    end
+
+    vPG[("PostgreSQL<br/>verify_requests<br/>(+ drivers)")]
+    vMinIO[("MinIO<br/>MINIO_BUCKET_VERIFY<br/>{yyyy}/{mm}/{dd}/{request_id}.jpg")]
+
+    client -->|"POST /verify (driver_id, image)<br/>Header: X-API-Key"| v1
+    v5 -->|read drivers| vPG
+    v8 --> vPG
+    v9 --> vMinIO

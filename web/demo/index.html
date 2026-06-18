@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo Face — Face Verification</title>
+  <link rel="stylesheet" href="/demo/static/styles.css?v=2">
+</head>
+<body>
+  <div class="shell shell-wide">
+    <header class="brand">
+      <div class="brand-icon" aria-hidden="true">🎯</div>
+      <div class="brand-text">
+        <h1>Face Verification Demo</h1>
+        <p>Đăng ký &amp; xác thực tài xế qua pipeline AI</p>
+      </div>
+      <div class="brand-actions" id="brand-actions" aria-live="polite"></div>
+    </header>
+
+    <div class="demo-grid">
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="register" role="tab">Đăng ký tài xế</button>
+          <button type="button" class="tab" data-tab="verify" role="tab">Xác thực khuôn mặt</button>
+        </div>
+
+        <div id="panel-register" class="panel active" role="tabpanel">
+          <h2>Đăng ký tài xế</h2>
+          <p class="subtitle" id="register-subtitle">Lưu ảnh tham chiếu + embedding vào hệ thống.</p>
+          <form id="form-register">
+            <div class="field field-admin-only" id="field-reg-driver-id">
+              <label for="reg-driver-id">Mã tài xế</label>
+              <input id="reg-driver-id" name="driver_id" type="text" maxlength="64" placeholder="D001">
+            </div>
+            <div class="field">
+              <label for="reg-full-name">Họ tên</label>
+              <input id="reg-full-name" name="full_name" type="text" required maxlength="255" placeholder="Nguyễn Văn A">
+            </div>
+            <div class="field">
+              <label for="reg-image">Ảnh tham chiếu</label>
+              <input id="reg-image" name="image" type="file" accept="image/jpeg,image/png" required>
+              <div class="preview" id="reg-preview">
+                <span class="preview-empty">Chọn ảnh để xem trước</span>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-register">
+              Gửi đăng ký
+            </button>
+          </form>
+        </div>
+
+        <div id="panel-verify" class="panel" role="tabpanel">
+          <h2>Xác thực khuôn mặt</h2>
+          <p class="subtitle" id="verify-subtitle">So khớp ảnh chụp với embedding đã đăng ký.</p>
+          <form id="form-verify">
+            <div class="field field-admin-only" id="field-ver-driver-id">
+              <label for="ver-driver-id">Mã tài xế</label>
+              <input id="ver-driver-id" name="driver_id" type="text" maxlength="64" placeholder="D001">
+            </div>
+            <div class="field">
+              <label for="ver-image">Ảnh cần xác thực</label>
+              <input id="ver-image" name="image" type="file" accept="image/jpeg,image/png" required>
+              <div class="preview" id="ver-preview">
+                <span class="preview-empty">Chọn ảnh để xem trước</span>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-verify">
+              Gửi xác thực
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card result-card">
+        <h2>Kết quả API</h2>
+        <p class="subtitle">Envelope JSON từ face pipeline (qua BFF).</p>
+
+        <div id="result-summary" class="result-summary hidden"></div>
+        <div id="result-metrics" class="metrics hidden"></div>
+        <pre id="result-json" class="json-out empty">Chưa có kết quả — gửi form bên trái.</pre>
+      </div>
+    </div>
+
+    <div class="card agent-log-card">
+      <div class="agent-log-header">
+        <div>
+          <h2>Agent log</h2>
+          <p class="subtitle">Input/output đầy đủ — copy paste cho AI agent (form fields, BFF forward, JSON response, curl).</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-agent-log" disabled>
+          Copy log
+        </button>
+      </div>
+      <pre id="agent-log" class="json-out agent-log empty">Chưa có log — gửi form để tạo.</pre>
+    </div>
+  </div>
+
+  <script src="/demo/static/demo-common.js?v=1"></script>
+  <script src="/demo/static/app.js?v=5" defer></script>
+</body>
+</html>
