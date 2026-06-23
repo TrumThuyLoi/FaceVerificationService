@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -13,36 +12,19 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.models import DemoUser
 from app.db.session import get_db
+from app.demo.deps import get_demo_user_repository
 from app.demo.bff import router as bff_router
 from app.demo.jwt_tokens import create_access_token
 from app.demo.pages import demo_home_page, login_page, register_page
 from app.demo.passwords import hash_password, verify_password
 from app.demo.repository import DemoUserRepository, DuplicateDemoUsernameError
 from app.demo.roles import DEMO_ADMIN_USERNAME
+from app.demo.validation import normalize_username, validate_password, validate_username
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 router.include_router(bff_router)
-
-_USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_]{3,64}$")
-_MIN_PASSWORD_LEN = 8
-
-
-def _normalize_username(raw: str) -> str:
-    return raw.strip().lower()
-
-
-def _validate_username(username: str) -> str | None:
-    if not _USERNAME_PATTERN.fullmatch(username):
-        return "Username: 3–64 ký tự, chỉ chữ, số và _"
-    return None
-
-
-def _validate_password(password: str) -> str | None:
-    if len(password) < _MIN_PASSWORD_LEN:
-        return f"Password tối thiểu {_MIN_PASSWORD_LEN} ký tự"
-    return None
 
 
 def _wants_json_response(request: Request) -> bool:
@@ -72,10 +54,6 @@ def _login_error_response(
     )
 
 
-def _demo_user_repo(db: Session = Depends(get_db)) -> DemoUserRepository:
-    return DemoUserRepository(db)
-
-
 @router.get("", response_class=HTMLResponse)
 def demo_home() -> HTMLResponse:
     """Face demo page — HTML public; JS enforces JWT client-side (PLAN 12.4)."""
@@ -91,18 +69,18 @@ def register_form() -> HTMLResponse:
 def register_submit(
     username: str = Form(...),
     password: str = Form(...),
-    repo: DemoUserRepository = Depends(_demo_user_repo),
+    repo: DemoUserRepository = Depends(get_demo_user_repository),
     db: Session = Depends(get_db),
 ) -> HTMLResponse | RedirectResponse:
-    normalized = _normalize_username(username)
+    normalized = normalize_username(username)
     if normalized == DEMO_ADMIN_USERNAME:
         return HTMLResponse(
             register_page(error="Username không được sử dụng", username=username),
             status_code=400,
         )
-    if err := _validate_username(normalized):
+    if err := validate_username(normalized):
         return HTMLResponse(register_page(error=err, username=username), status_code=400)
-    if err := _validate_password(password):
+    if err := validate_password(password):
         return HTMLResponse(register_page(error=err, username=normalized), status_code=400)
     if repo.username_exists(normalized):
         return HTMLResponse(
@@ -133,7 +111,7 @@ def login_form() -> HTMLResponse:
 @router.post("/login", response_model=None)
 async def login_submit(
     request: Request,
-    repo: DemoUserRepository = Depends(_demo_user_repo),
+    repo: DemoUserRepository = Depends(get_demo_user_repository),
     settings: Settings = Depends(get_settings),
 ) -> HTMLResponse | JSONResponse | RedirectResponse:
     content_type = request.headers.get("content-type", "")
@@ -149,7 +127,7 @@ async def login_submit(
         password = str(form.get("password", ""))
         wants_json = _wants_json_response(request)
 
-    normalized = _normalize_username(username_raw)
+    normalized = normalize_username(username_raw)
     user = repo.get_by_username(normalized)
     if user is None or not verify_password(password, user.password_hash):
         if wants_json:

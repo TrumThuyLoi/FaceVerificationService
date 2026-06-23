@@ -7,18 +7,18 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import delete, text
-from sqlalchemy.exc import SQLAlchemyError
 
-from app.db.models import Driver
-from app.db.session import get_engine, get_session_factory
+from tests.support.demo_pair import purge_demo_pair_id, seed_demo_pair_id
+
+from app.demo.defaults import DEMO_CFBD_DRIVER_ID_SMOKE
 
 BASE_URL = os.environ.get("SMOKE_BASE_URL", "http://localhost:8000").rstrip("/")
 API_KEY = os.environ.get("API_KEY") or "dev-api-key-change-me"
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "images"
 MINIMAL_JPEG = FIXTURES / "minimal.jpg"
 VERIFY_FACE_JPEG = FIXTURES / "verify_face.jpg"
-SMOKE_DRIVER_ID = "D001"
+SMOKE_DRIVER_ID = DEMO_CFBD_DRIVER_ID_SMOKE
+SMOKE_DRIVER_NAME = "Docker Smoke Driver"
 
 pytestmark = [pytest.mark.integration, pytest.mark.docker]
 
@@ -29,30 +29,6 @@ def _stack_reachable() -> bool:
         return response.status_code == 200
     except httpx.HTTPError:
         return False
-
-
-def _postgres_smoke_available() -> bool:
-    """True when host can reach compose Postgres on localhost (see .env.example)."""
-    try:
-        with get_engine().connect() as conn:
-            conn.execute(text("SELECT 1"))
-        return True
-    except SQLAlchemyError:
-        return False
-
-
-def _delete_smoke_driver_from_db() -> None:
-    """Remove D001 so register always stores the current verify_face.jpg embedding."""
-    if not _postgres_smoke_available():
-        return
-    session = get_session_factory()()
-    try:
-        session.execute(delete(Driver).where(Driver.driver_id == SMOKE_DRIVER_ID))
-        session.commit()
-    except SQLAlchemyError:
-        session.rollback()
-    finally:
-        session.close()
 
 
 def _assert_api_ok(response: httpx.Response, *, context: str) -> dict:
@@ -68,31 +44,22 @@ def _assert_api_ok(response: httpx.Response, *, context: str) -> dict:
 def live_client() -> httpx.Client:
     if not _stack_reachable():
         pytest.skip(f"Stack not reachable at {BASE_URL} — run docker compose up first")
-    with httpx.Client(base_url=BASE_URL, timeout=60.0) as client:
+    with httpx.Client(base_url=BASE_URL, timeout=120.0) as client:
         yield client
 
 
 def _ensure_smoke_driver_registered(client: httpx.Client, image_bytes: bytes) -> None:
-    """Register SMOKE_DRIVER_ID with a fresh reference (clears stale D001 when DB reachable)."""
-    _delete_smoke_driver_from_db()
-
-    response = client.post(
-        "/drivers/register",
-        data={"driver_id": SMOKE_DRIVER_ID, "full_name": "Docker Smoke Driver"},
-        files={"image": ("reference.jpg", image_bytes, "image/jpeg")},
-        headers={"X-API-Key": API_KEY},
-    )
-    body = _assert_api_ok(response, context="POST /drivers/register")
-    if not body["success"]:
-        error = (body.get("error") or {}).get("code")
-        if error == "DRIVER_ALREADY_EXISTS" and not _postgres_smoke_available():
-            pytest.fail(
-                "D001 already registered and Postgres unreachable from host — "
-                "set POSTGRES_HOST=localhost in .env or run: "
-                "docker compose exec postgres psql -U faceverify -d faceverify_db "
-                "-c \"DELETE FROM drivers WHERE driver_id='D001';\""
-            )
-        pytest.fail(f"POST /drivers/register failed: {body}")
+    """Signup SMOKE_DRIVER_ID (demo_users + drivers) for verify and demo login."""
+    purge_demo_pair_id(SMOKE_DRIVER_ID)
+    try:
+        seed_demo_pair_id(
+            client,
+            SMOKE_DRIVER_ID,
+            image_bytes,
+            full_name=SMOKE_DRIVER_NAME,
+        )
+    except RuntimeError as exc:
+        pytest.fail(f"POST /demo/api/signup failed: {exc}")
 
 
 def test_docker_health_ok(live_client: httpx.Client) -> None:
@@ -106,7 +73,7 @@ def test_docker_health_ok(live_client: httpx.Client) -> None:
 
 
 def test_docker_verify_pipeline(live_client: httpx.Client) -> None:
-    """Live stack: register reference → detect → anti-spoof → embed → match."""
+    """Live stack: signup pair → detect → anti-spoof → embed → match."""
     image_bytes = VERIFY_FACE_JPEG.read_bytes()
     _ensure_smoke_driver_registered(live_client, image_bytes)
 

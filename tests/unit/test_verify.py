@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.insightface_embedder_loader import EMBEDDING_DIM
 from app.services.face_detector import FaceDetection, NoFaceDetectedError
 from tests.conftest import MINIMAL_JPEG, blank_jpeg_bytes
+from tests.support.face_api_ids import FACE_API_GENERIC_DRIVER_ID
 
 _MOCK_FACE = FaceDetection(
     bbox=(10.0, 10.0, 50.0, 50.0),
@@ -95,7 +96,7 @@ def _patch_verify_vision(*, live_score: float = 0.93):
 def _verify_request(
     client: TestClient,
     *,
-    driver_id: str = "D001",
+    driver_id: str = FACE_API_GENERIC_DRIVER_ID,
     filename: str = "photo.jpg",
     content: bytes = MINIMAL_JPEG,
     content_type: str = "image/jpeg",
@@ -122,13 +123,13 @@ def test_verify_verified_envelope(
     body = response.json()
     assert body["success"] is True
     assert body["error"] is None
-    assert body["data"]["driver_id"] == "D001"
+    assert body["data"]["driver_id"] == FACE_API_GENERIC_DRIVER_ID
     assert body["data"]["final_result"] == "verified"
     assert body["data"]["live_score"] == 0.93
     assert body["data"]["similarity_score"] == pytest.approx(1.0)
     assert "processing_time_ms" not in body["data"]
-    mock_repo.exists.assert_called_once_with("D001")
-    mock_repo.get_reference_embedding.assert_called_once_with("D001")
+    mock_repo.exists.assert_called_once_with(FACE_API_GENERIC_DRIVER_ID)
+    mock_repo.get_reference_embedding.assert_called_once_with(FACE_API_GENERIC_DRIVER_ID)
     mock_audit.assert_called_once()
     audit_kwargs = mock_audit.call_args.kwargs
     assert audit_kwargs["final_result"] == "verified"
@@ -147,7 +148,7 @@ def test_verify_spoof_detected(client_verify: tuple[TestClient, MagicMock, Magic
     body = response.json()
     assert body["success"] is False
     assert body["error"] == {"code": "SPOOF_DETECTED", "message": "Spoof detected"}
-    assert body["data"]["driver_id"] == "D001"
+    assert body["data"]["driver_id"] == FACE_API_GENERIC_DRIVER_ID
     assert body["data"]["final_result"] is None
     assert body["data"]["live_score"] == 0.12
     assert body["data"]["similarity_score"] is None
@@ -170,7 +171,7 @@ def test_verify_no_face_detected(client_verify: tuple[TestClient, MagicMock, Mag
     body = response.json()
     assert body["success"] is False
     assert body["error"] == {"code": "NO_FACE_DETECTED", "message": "No face detected"}
-    assert body["data"]["driver_id"] == "D001"
+    assert body["data"]["driver_id"] == FACE_API_GENERIC_DRIVER_ID
     assert body["data"]["final_result"] is None
     assert body["data"]["similarity_score"] is None
     mock_repo.get_reference_embedding.assert_not_called()

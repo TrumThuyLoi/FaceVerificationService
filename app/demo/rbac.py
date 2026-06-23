@@ -9,6 +9,15 @@ from app.demo.jwt_tokens import DemoTokenClaims
 from app.demo.roles import DEMO_ROLE_ADMIN, DEMO_ROLE_USER
 
 
+def assert_demo_admin(claims: DemoTokenClaims) -> None:
+    """Restrict route to seed admin (PLAN 12.5)."""
+    if claims.role != DEMO_ROLE_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin only",
+        )
+
+
 def resolve_register_driver_id(
     *,
     claims: DemoTokenClaims,
@@ -28,12 +37,10 @@ def assert_user_may_register(
     driver_id: str,
     driver_repository: DriverRepository,
 ) -> None:
-    if claims.role != DEMO_ROLE_USER:
-        return
-    if driver_repository.exists(driver_id):
+    if claims.role == DEMO_ROLE_USER:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Face already enrolled for this user",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Driver enrollment is only available during signup",
         )
 
 
@@ -49,7 +56,7 @@ def resolve_verify_driver_id(
         return client_driver_id.strip()
 
     normalized_client = (client_driver_id or "").strip()
-    if normalized_client and normalized_client.lower() != claims.username:
+    if normalized_client and normalized_client != claims.username:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="driver_id must match your username",

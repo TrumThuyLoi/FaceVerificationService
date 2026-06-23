@@ -38,6 +38,20 @@ class DemoUserRepository:
             raise DuplicateDemoUsernameError(username) from exc
         return user
 
+    def list_all(self, *, limit: int = 200) -> list[DemoUser]:
+        """List demo users newest first (admin dashboard)."""
+        stmt = select(DemoUser).order_by(DemoUser.created_at.desc()).limit(limit)
+        return list(self._session.scalars(stmt))
+
+    def delete_by_username(self, username: str) -> bool:
+        """Delete user row; caller commits."""
+        user = self.get_by_username(username)
+        if user is None:
+            return False
+        self._session.delete(user)
+        self._session.flush()
+        return True
+
 
 class DuplicateDemoUsernameError(Exception):
     """Raised when registering a username that already exists."""

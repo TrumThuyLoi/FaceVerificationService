@@ -15,12 +15,15 @@ from app.core.insightface_embedder_loader import EMBEDDING_DIM
 from app.db.session import get_db
 from app.services.driver_registration_service import RegisterOutcome
 from tests.conftest import MINIMAL_JPEG
+from tests.support.face_api_ids import FACE_API_GENERIC_DRIVER_ID
+
+_REFERENCE_IMAGE_PATH = f"{FACE_API_GENERIC_DRIVER_ID}/reference.jpg"
 
 
 def _register_request(
     client: TestClient,
     *,
-    driver_id: str = "D001",
+    driver_id: str = FACE_API_GENERIC_DRIVER_ID,
     full_name: str = "Nguyen Van A",
     filename: str = "reference.jpg",
     content: bytes = MINIMAL_JPEG,
@@ -46,9 +49,9 @@ def _success_outcome() -> RegisterOutcome:
     return RegisterOutcome(
         success=True,
         data={
-            "driver_id": "D001",
+            "driver_id": FACE_API_GENERIC_DRIVER_ID,
             "full_name": "Nguyen Van A",
-            "reference_image_path": "D001/reference.jpg",
+            "reference_image_path": _REFERENCE_IMAGE_PATH,
         },
         error=None,
         processing_time_ms=10,
@@ -104,12 +107,12 @@ def test_register_success_persists_before_response(
     assert body["success"] is True
     assert body["error"] is None
     assert body["data"] == {
-        "driver_id": "D001",
+        "driver_id": FACE_API_GENERIC_DRIVER_ID,
         "full_name": "Nguyen Van A",
-        "reference_image_path": "D001/reference.jpg",
+        "reference_image_path": _REFERENCE_IMAGE_PATH,
     }
     assert body["request_id"]
-    mock_repo.exists.assert_called_once_with("D001")
+    mock_repo.exists.assert_called_once_with(FACE_API_GENERIC_DRIVER_ID)
     mock_service.register.assert_called_once()
     mock_service.persist_registration.assert_called_once()
     persist_kwargs = mock_service.persist_registration.call_args.kwargs
@@ -136,7 +139,7 @@ def test_register_persist_failure_rolls_back(
     mock_service.persist_registration.return_value = RegisterOutcome(
         success=False,
         data={
-            "driver_id": "D001",
+            "driver_id": FACE_API_GENERIC_DRIVER_ID,
             "full_name": "Nguyen Van A",
             "reference_image_path": None,
         },
@@ -195,11 +198,11 @@ def test_register_driver_already_exists(
         "message": "Driver already exists",
     }
     assert body["data"] == {
-        "driver_id": "D001",
+        "driver_id": FACE_API_GENERIC_DRIVER_ID,
         "full_name": "Nguyen Van A",
         "reference_image_path": None,
     }
-    mock_repo.exists.assert_called_once_with("D001")
+    mock_repo.exists.assert_called_once_with(FACE_API_GENERIC_DRIVER_ID)
     mock_audit.assert_called_once()
     assert mock_audit.call_args.kwargs["error_code"] == "DRIVER_ALREADY_EXISTS"
     assert mock_audit.call_args.kwargs["image_bytes"] == MINIMAL_JPEG
@@ -246,7 +249,7 @@ def test_register_invalid_image_extension(
     assert body["success"] is False
     assert body["error"] == {"code": "INVALID_IMAGE", "message": "Invalid image file"}
     assert body["data"] == {
-        "driver_id": "D001",
+        "driver_id": FACE_API_GENERIC_DRIVER_ID,
         "full_name": "Nguyen Van A",
         "reference_image_path": None,
     }
@@ -296,6 +299,6 @@ def test_register_invalid_image_empty_full_name(
     body = response.json()
     assert body["success"] is False
     assert body["error"]["code"] == "INVALID_IMAGE"
-    assert body["data"]["driver_id"] == "D001"
+    assert body["data"]["driver_id"] == FACE_API_GENERIC_DRIVER_ID
     assert body["data"]["full_name"] is None
     mock_repo.exists.assert_not_called()

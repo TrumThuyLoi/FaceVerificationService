@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.db.models import DemoUser
 from app.db.session import get_engine, get_session_factory
 from app.demo.roles import DEMO_ADMIN_USERNAME, DEMO_ROLE_ADMIN, DEMO_ROLE_USER
+from app.demo.defaults import DEMO_DEFAULT_DRIVER_PASSWORD
 from app.main import create_app
 
 pytestmark = pytest.mark.db
@@ -55,7 +56,7 @@ def demo_client(require_demo_db_12_1: None) -> Iterator[TestClient]:
     get_settings.cache_clear()
 
 
-def test_admin_user_seeded_with_role_admin() -> None:
+def test_admin_user_seeded_with_role_admin(require_demo_db_12_1: None) -> None:
     session = get_session_factory()()
     try:
         admin = session.scalar(
@@ -87,8 +88,8 @@ def test_admin_login_with_default_password(demo_client: TestClient) -> None:
 
 
 def test_new_user_register_has_role_user(demo_client: TestClient) -> None:
-    username = "demo_role_user_12_1"
-    password = "demo-pass-123"
+    username = "D0006"
+    password = DEMO_DEFAULT_DRIVER_PASSWORD
     session = get_session_factory()()
     try:
         session.execute(
@@ -130,7 +131,7 @@ def test_new_user_register_has_role_user(demo_client: TestClient) -> None:
 def test_cannot_register_reserved_admin_username(demo_client: TestClient) -> None:
     response = demo_client.post(
         "/demo/register",
-        data={"username": DEMO_ADMIN_USERNAME, "password": "demo-pass-123"},
+        data={"username": DEMO_ADMIN_USERNAME, "password": DEMO_DEFAULT_DRIVER_PASSWORD},
         follow_redirects=False,
     )
     assert response.status_code == 400

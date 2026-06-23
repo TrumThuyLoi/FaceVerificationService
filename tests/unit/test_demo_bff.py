@@ -14,6 +14,7 @@ from app.core.insightface_embedder_loader import EMBEDDING_DIM
 from app.services.face_detector import FaceDetection
 from tests.conftest import MINIMAL_JPEG, blank_jpeg_bytes
 from tests.support.demo_auth import admin_bearer_headers, bearer_headers_for_user
+from tests.support.face_api_ids import FACE_API_GENERIC_DRIVER_ID
 
 _MOCK_FACE = FaceDetection(
     bbox=(10.0, 10.0, 50.0, 50.0),
@@ -24,7 +25,7 @@ _ALIGNED_FACE = np.zeros((112, 112, 3), dtype=np.uint8)
 _PROBE_EMBEDDING = np.zeros(EMBEDDING_DIM, dtype=np.float32)
 _PROBE_EMBEDDING[0] = 1.0
 
-_USER = "bff_user_12_3"
+_USER = "D0008"
 
 
 def _admin_headers() -> dict[str, str]:
@@ -59,9 +60,10 @@ def _patch_verify_vision(*, live_score: float = 0.93):
 
 
 def test_bff_api_hidden_when_demo_disabled(demo_disabled_client: TestClient) -> None:
+    # Generic face-api placeholder — not CFBD demo id; unused when DEMO_UI_ENABLED=false.
     response = demo_disabled_client.post(
         "/demo/api/register",
-        data={"driver_id": "D001", "full_name": "Test"},
+        data={"driver_id": FACE_API_GENERIC_DRIVER_ID, "full_name": "Test"},
         files={"image": ("ref.jpg", MINIMAL_JPEG, "image/jpeg")},
         headers=_admin_headers(),
     )
@@ -91,51 +93,14 @@ def test_bff_register_returns_face_envelope(demo_bff_client: TestClient) -> None
     assert body["data"]["driver_id"] == "D-BFF"
 
 
-def test_bff_user_register_uses_username_as_driver_id(demo_bff_client: TestClient) -> None:
-    from app.services.driver_registration_service import RegisterOutcome
-
-    user_outcome = RegisterOutcome(
-        success=True,
-        data={
-            "driver_id": _USER,
-            "full_name": "User Face",
-            "reference_image_path": f"{_USER}/reference.jpg",
-        },
-        error=None,
-        processing_time_ms=12,
-        embedding=[1.0] + [0.0] * 511,
-    )
-    with patch(
-        "app.services.driver_registration_service.DriverRegistrationService.register",
-        return_value=user_outcome,
-    ), patch(
-        "app.services.driver_registration_service.DriverRegistrationService.persist_registration",
-        return_value=user_outcome,
-    ):
-        response = demo_bff_client.post(
-            "/demo/api/register",
-            data={"full_name": "User Face"},
-            files={"image": ("reference.jpg", MINIMAL_JPEG, "image/jpeg")},
-            headers=_user_headers(),
-        )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    assert body["data"]["driver_id"] == _USER
-
-
-def test_bff_user_register_twice_returns_409(demo_bff_client: TestClient) -> None:
-    mock_repo = MagicMock()
-    mock_repo.exists.return_value = True
-    demo_bff_client.app.dependency_overrides[get_driver_repository] = lambda: mock_repo
-
+def test_bff_user_register_returns_403(demo_bff_client: TestClient) -> None:
     response = demo_bff_client.post(
         "/demo/api/register",
         data={"full_name": "User Face"},
         files={"image": ("reference.jpg", MINIMAL_JPEG, "image/jpeg")},
         headers=_user_headers(),
     )
-    assert response.status_code == 409
+    assert response.status_code == 403
 
 
 def test_bff_verify_returns_face_envelope(demo_bff_client: TestClient) -> None:
@@ -166,7 +131,7 @@ def test_bff_user_verify_wrong_driver_id_returns_403(demo_bff_client: TestClient
 
     response = demo_bff_client.post(
         "/demo/api/verify",
-        data={"driver_id": "other_user"},
+        data={"driver_id": "D0009"},
         files={"image": ("photo.jpg", MINIMAL_JPEG, "image/jpeg")},
         headers=_user_headers(),
     )

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Đăng ký — Face Verification Demo</title>
-  <link rel="stylesheet" href="/demo/static/styles.css?v=2">
+  <link rel="stylesheet" href="/demo/static/styles.css?v=15">
 </head>
 <body>
   <div class="shell">
@@ -22,12 +22,12 @@
     </nav>
 
     <div class="card">
-      <h2>Đăng ký tài khoản</h2>
-      <p class="subtitle">Tạo user demo để truy cập trang xác thực khuôn mặt.</p>
+      <h2>Đăng ký tài xế</h2>
+      <p class="subtitle">Tạo tài khoản, lưu ảnh tham chiếu và đăng nhập ngay sau khi thành công.</p>
 
       <!--FLASH-->
 
-      <form method="post" action="/demo/register">
+      <form id="form-signup" enctype="multipart/form-data" novalidate>
         <div class="field">
           <label for="username">Username</label>
           <input id="username" name="username" type="text" required maxlength="64"
@@ -38,12 +38,34 @@
           <input id="password" name="password" type="password" required minlength="8"
                  autocomplete="new-password" placeholder="Tối thiểu 8 ký tự">
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Tạo tài khoản</button>
+        <div class="field">
+          <label for="full_name">Họ tên</label>
+          <input id="full_name" name="full_name" type="text" required maxlength="128"
+                 autocomplete="name" placeholder="Nguyễn Văn A">
+        </div>
+        <div class="field field-image-picker" data-demo-camera data-input-id="image" data-preview-id="preview-signup">
+          <label for="image">Ảnh tham chiếu (khuôn mặt)</label>
+          <div class="image-source-bar">
+            <button type="button" class="btn btn-secondary btn-sm image-source-btn is-active" data-source="file">Chọn file</button>
+            <button type="button" class="btn btn-secondary btn-sm image-source-btn" data-source="camera">Chụp camera</button>
+          </div>
+          <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+          <div class="camera-live hidden">
+            <video class="camera-video" playsinline autoplay muted></video>
+            <button type="button" class="btn btn-primary btn-sm btn-capture-shot">Chụp ảnh</button>
+          </div>
+          <p class="camera-status hidden" role="status" aria-live="polite"></p>
+          <div id="preview-signup" class="preview preview-large">
+            <span class="preview-empty">Chọn ảnh hoặc chụp camera để xem trước</span>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="btn-signup">Đăng ký</button>
       </form>
     </div>
   </div>
 
-  <script src="/demo/static/demo-common.js?v=1"></script>
-  <script src="/demo/static/register.js?v=1" defer></script>
+  <script src="/demo/static/demo-common.js?v=4"></script>
+  <script src="/demo/static/camera.js?v=1"></script>
+  <script src="/demo/static/register.js?v=3" defer></script>
 </body>
 </html>

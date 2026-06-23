@@ -778,18 +778,27 @@ Kết quả cần đạt:
 
 ### Phase 12: Demo JWT + RBAC + dashboard
 
-**Kết quả phase:** user demo gắn 1 tài xế (`driver_id` = `username`); JWT Bearer bảo vệ BFF; admin seed demo tự do; xem ảnh + lịch sử check-in.
+**Kết quả phase:** app demo cho **tài xế**: đăng ký **một lần** (tài khoản + ảnh tham chiếu face); sau login chỉ **xác thực** + xem lịch sử; admin seed enroll/verify đa `driver_id`; JWT Bearer; dashboard ảnh + check-in.
 
-**Đặc tả:** bổ sung [`docs/DEMO_UI.md`](docs/DEMO_UI.md) (Phase 12); ADR mới hoặc amend ADR-5.
+**Đặc tả:** [`docs/DEMO_UI.md`](docs/DEMO_UI.md); amend ADR-5 (signup gộp, **giữ** 2 bảng).
 
-**Quy tắc `driver_id` (đã chốt):**
+**Quyết định kiến trúc (đã chốt — review):**
+
+| Quyết định | Chi tiết |
+|------------|----------|
+| **Giữ 2 bảng** | `demo_users` (auth web) + `drivers` (face pipeline) — **không** gộp `password` vào `drivers` |
+| **Signup gộp (tài xế)** | Một request: `username` + `password` + `full_name` + ảnh → server tạo `demo_users` **và** enroll `drivers` (`driver_id` = `username`) |
+| **Sau signup** | Trả JWT (hoặc auto-login); `/demo` user **chỉ** tab xác thực — **không** enroll lần 2 qua UI |
+| **Face fail lúc signup** | Rollback `demo_users` nếu pipeline register thất bại (trừ username trùng → 409) |
+
+**Quy tắc `driver_id` (giữ nguyên):**
 
 | Role | `driver_id` | Nguồn |
 |------|-------------|--------|
-| **user** | **Trùng `demo_users.username`** | User nhập username lúc `POST /demo/register`; face enroll/verify dùng username đó — **không** sinh server, **không** field `driver_id` riêng trên form user |
-| **admin** (seed) | Tùy ý (vd. `D0001` CFBD) | Admin nhập `driver_id` trên form — không giới hạn 1 tài xế |
+| **user** | **Trùng `demo_users.username`** | Nhập lúc signup; server gán — **không** field `driver_id` trên form user |
+| **admin** (seed) | Tùy ý (vd. `D0001` CFBD) | Admin nhập `driver_id` trên form enroll/verify tại `/demo` |
 
-**Giữ nguyên từ review trước:** 1 user = 1 tài xế; JWT **Bearer**; một tài khoản **admin** seed; xem ảnh + `verify_requests` (check-in).
+**Giữ nguyên:** 1 user = 1 tài xế; JWT **Bearer**; admin seed; xem ảnh + `verify_requests`.
 
 #### 12.1 Schema `demo_users` + seed admin
 
@@ -809,38 +818,55 @@ Kết quả cần đạt:
 
 #### 12.3 BFF — ràng buộc user / admin
 
-- **Deliverable:** middleware/dependency trên `/demo`, `/demo/api/*`; user: `driver_id` = `username` từ JWT (bỏ qua body client); verify chỉ username đã enroll; admin: `driver_id` từ form
-- **Done when:** user chưa login → 401; user enroll 2 lần → 409; user verify `driver_id` khác username → 403; admin register/verify bất kỳ `driver_id`
+- **Deliverable:** middleware/dependency trên `/demo/api/*`; user: `driver_id` = `username` từ JWT; `POST /demo/api/register` → **403**; verify chỉ khi đã enroll; admin: `driver_id` từ form
+- **Done when:** chưa login → 401; user BFF register → 403; user verify `driver_id` khác username → 403; admin register/verify bất kỳ `driver_id`
 - **Phụ thuộc:** 12.2; Phase 6–7
 - **Trạng thái:** ✅
 
-#### 12.4 UI (`web/demo/`) — form theo role
+#### 12.4 UI — JWT, nav, theme (`web/demo/`)
 
-- **Deliverable:** `app.js` lưu Bearer; register/verify user: ẩn `driver_id`, chỉ `full_name` + ảnh / ảnh verify; admin: giữ field `driver_id`; redirect login nếu thiếu token
-- **Done when:** flow user end-to-end trên browser; admin thấy form đầy đủ
-- **Phụ thuộc:** 12.3
+- **Deliverable:** `login.js` / `app.js` lưu Bearer; redirect login nếu thiếu token; session + logout trong `brand`; nav công khai chỉ Đăng ký/Đăng nhập; theme sáng
+- **Done when:** login JSON → `/demo`; BFF kèm Bearer; admin thấy field `driver_id` trên form
+- **Phụ thuộc:** 12.2, 12.3
+- **Trạng thái:** ✅ (signup gộp — xem 12.4b)
+
+#### 12.4b Đăng ký tài xế gộp (signup orchestration)
+
+- **Deliverable:** `POST /demo/api/signup` (multipart: `username`, `password`, `full_name`, `image`); service nội bộ: `demo_users` → `DriverRegistrationService` (`driver_id=username`); `web/demo/register.html` + `register.js` form đầy đủ; user `/demo` **ẩn** tab đăng ký tài xế / `POST /demo/api/register`
+- **Done when:** signup thành công → JWT + redirect `/demo`; `drivers` + `demo_users` đồng bộ; `NO_FACE_DETECTED` → không còn row user; admin vẫn enroll qua BFF
+- **Phụ thuộc:** 12.1–12.3; Phase 6 (`DriverRegistrationService`)
+- **Không làm:** gộp bảng `demo_users` vào `drivers`; đổi schema `drivers` / `verify_requests`
 - **Trạng thái:** ✅
 
 #### 12.5 API đọc + presign ảnh (user + admin)
 
-- **Deliverable:** `GET /demo/api/me`, `GET /demo/api/me/verify-history`; admin: `GET /demo/api/admin/drivers`, `GET /demo/api/admin/drivers/{driver_id}`; presigned URL MinIO (TTL ngắn)
-- **Done when:** user xem ảnh ref + lịch sử verify của mình; admin xem mọi tài xế + check-in
-- **Phụ thuộc:** 12.2; MinIO buckets §4.3 [`docs/RUN.md`](docs/RUN.md)
-- **Trạng thái:** ⏳
+- **Deliverable:** mở rộng `GET /demo/api/me` (`enrolled`, `full_name`, presigned ref avatar); `GET /demo/api/me/verify-history` (filter `driver_id=username`); admin: `GET /demo/api/admin/drivers`, `GET /demo/api/admin/drivers/{driver_id}` + presign; TTL ngắn
+- **Done when:** user xem ảnh ref + lịch sử verify **của username**; admin xem mọi tài xế + check-in
+- **Phụ thuộc:** 12.2, 12.4b; MinIO §4.3 [`docs/RUN.md`](docs/RUN.md)
+- **Trạng thái:** ✅
 
 #### 12.6 UI dashboard (ảnh + check-in)
 
-- **Deliverable:** trang hoặc tab `/demo` (user) + `/demo/admin` (admin): bảng `verify_requests`, thumbnail ảnh
-- **Done when:** admin xem được danh sách tài xế và từng lần verify; user xem lịch sử của username mình
+- **Deliverable:** `/demo` user: tab **chỉ xác thực** + panel lịch sử (thumbnail presign); `/demo/admin` (hoặc section admin): bảng tài xế + `verify_requests`
+- **Done when:** user không thấy bước enroll tách; admin xem danh sách tài xế và từng lần verify
 - **Phụ thuộc:** 12.5
-- **Trạng thái:** ⏳
+- **Trạng thái:** ✅
 
-#### 12.7 Test demo JWT flow
+#### 12.7 Test demo flow (signup + JWT)
 
-- **Deliverable:** `tests/integration/test_demo_jwt_flow.py` (hoặc mở rộng `test_demo_flow.py`)
-- **Done when:** register user → login JWT → BFF enroll `driver_id=username` → verify OK; user verify sai id → 403; admin multi-driver pass
-- **Phụ thuộc:** 12.1–12.3
-- **Trạng thái:** ⏳
+- **Deliverable:** `tests/integration/test_demo_signup_flow.py` (hoặc mở rộng `test_demo_flow.py`)
+- **Done when:** signup → JWT → `/demo` verify OK; signup face fail → không còn `demo_users`; user BFF register → 403/404; admin multi-driver pass; `test_demo_jwt_flow` cập nhật
+- **Phụ thuộc:** 12.4b, 12.3
+- **Trạng thái:** ✅
+
+#### 12.8 Camera capture (demo UI)
+
+- **Deliverable:** `web/demo/camera.js` dùng chung; trên `/demo` (register + verify) và *(tuỳ chọn)* `/demo/register`: nút **Chọn file** / **Chụp camera**; `getUserMedia` → live preview → `canvas` → JPEG `File` gán vào `input[name=image]`; dừng stream khi đổi tab/panel hoặc rời trang
+- **Done when:** chụp → preview → submit qua BFF (`POST /demo/api/register` \| `/demo/api/verify` \| `/demo/api/signup`) thành công; từ chối quyền camera → thông báo rõ; đổi tab register↔verify hoặc page demo↔history → camera tắt (`track.stop()`); `tests/unit/test_demo_ui.py` assert markup + asset `camera.js`
+- **Phụ thuộc:** 12.4 (form `/demo`); 12.4b nếu bật camera trên `/demo/register`
+- **Không làm:** API backend mới; liveness server-side; refresh token; bắt buộc E2E Playwright trong CI
+- **Ghi chú:** cần **secure context** (HTTPS hoặc `localhost`); ảnh gửi vẫn JPEG/PNG qua multipart — contract face API không đổi; QA thủ công mobile Safari — xem [`docs/DEMO_UI.md`](docs/DEMO_UI.md) §12
+- **Trạng thái:** ✅
 
 ---
 
@@ -860,7 +886,7 @@ Làm theo thứ tự này là hợp lý nhất:
 10. Test với dữ liệu thật.
 11. Tối ưu threshold.
 12. Viết báo cáo kỹ thuật.
-13. (Tùy chọn) Demo Web UI — Phase 11 ✅; Phase 12 JWT/RBAC/dashboard sau khi cần khóa user + xem check-in.
+13. (Tùy chọn) Demo Web UI — Phase 11 ✅; Phase 12.1–12.8 ✅ (camera capture).
 
 ---
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from urllib.parse import urlparse
 
@@ -145,3 +145,77 @@ class ImageStorageService:
             driver_id,
         )
         return object_key
+
+    def presign_get_url(
+        self,
+        *,
+        bucket: str,
+        object_key: str | None,
+        expires_seconds: int,
+    ) -> str | None:
+        """Return a short-lived GET URL for an object key, or None if unavailable."""
+        if not object_key or not object_key.strip():
+            return None
+        try:
+            client = self._get_client()
+            return client.presigned_get_object(
+                bucket,
+                object_key.strip(),
+                expires=timedelta(seconds=expires_seconds),
+            )
+        except Exception:
+            logger.exception(
+                "Presign failed bucket=%s key=%s",
+                bucket,
+                object_key,
+            )
+            return None
+
+    def fetch_object_bytes(
+        self,
+        *,
+        bucket: str,
+        object_key: str | None,
+    ) -> tuple[bytes, str] | None:
+        """Download object bytes for BFF image proxy (browser cannot reach MinIO host)."""
+        if not object_key or not object_key.strip():
+            return None
+        try:
+            client = self._get_client()
+            response = client.get_object(bucket, object_key.strip())
+            try:
+                data = response.read()
+                content_type = response.headers.get("Content-Type") or "image/jpeg"
+                return data, content_type
+            finally:
+                response.close()
+                response.release_conn()
+        except Exception:
+            logger.exception(
+                "MinIO get_object failed bucket=%s key=%s",
+                bucket,
+                object_key,
+            )
+            return None
+
+    def delete_object(
+        self,
+        *,
+        bucket: str,
+        object_key: str | None,
+    ) -> bool:
+        """Best-effort MinIO delete; returns True when object was removed."""
+        if not object_key or not object_key.strip():
+            return False
+        try:
+            client = self._get_client()
+            client.remove_object(bucket, object_key.strip())
+            logger.info("Object deleted bucket=%s key=%s", bucket, object_key)
+            return True
+        except Exception:
+            logger.exception(
+                "MinIO delete failed bucket=%s key=%s",
+                bucket,
+                object_key,
+            )
+            return False

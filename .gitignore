@@ -1,6 +1,5 @@
 # Local PII datasets — mount separately (see data/README.md)
-data/CFBD/
-data/CFBD_spoof/
+data/
 
 # PII fixture subsets (smoke JPEGs at tests/fixtures/images/*.jpg stay committed)
 tests/fixtures/images/genuine/**

@@ -76,6 +76,10 @@ class Settings(BaseSettings):
         default=60,
         validation_alias="DEMO_JWT_EXPIRE_MINUTES",
     )
+    demo_presign_expire_seconds: int = Field(
+        default=300,
+        validation_alias="DEMO_PRESIGN_EXPIRE_SECONDS",
+    )
 
     postgres_host: str = Field(default="localhost", validation_alias="POSTGRES_HOST")
     postgres_port: int = Field(default=5432, validation_alias="POSTGRES_PORT")

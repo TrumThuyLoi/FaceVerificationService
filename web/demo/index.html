@@ -4,98 +4,200 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Demo Face — Face Verification</title>
-  <link rel="stylesheet" href="/demo/static/styles.css?v=2">
+  <link rel="stylesheet" href="/demo/static/styles.css?v=15">
 </head>
 <body>
-  <div class="shell shell-wide">
-    <header class="brand">
-      <div class="brand-icon" aria-hidden="true">🎯</div>
-      <div class="brand-text">
-        <h1>Face Verification Demo</h1>
-        <p>Đăng ký &amp; xác thực tài xế qua pipeline AI</p>
-      </div>
-      <div class="brand-actions" id="brand-actions" aria-live="polite"></div>
-    </header>
-
-    <div class="demo-grid">
-      <div class="card">
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-tab="register" role="tab">Đăng ký tài xế</button>
-          <button type="button" class="tab" data-tab="verify" role="tab">Xác thực khuôn mặt</button>
+  <div class="demo-app">
+    <aside class="demo-sidebar" aria-label="Demo navigation">
+      <header class="brand sidebar-brand">
+        <div class="brand-icon" aria-hidden="true">🎯</div>
+        <div class="brand-text">
+          <h1>Face Verification Demo</h1>
+          <p>Đăng ký &amp; xác thực tài xế qua pipeline AI</p>
         </div>
+      </header>
+      <nav class="sidebar-nav" role="tablist" aria-label="Khu vực demo">
+        <button type="button" class="page-tab sidebar-link active" data-page="demo" role="tab" aria-selected="true" title="Demo pipeline">
+          <span class="sidebar-link-icon" aria-hidden="true">⚡</span>
+          <span class="sidebar-link-text">Demo pipeline</span>
+        </button>
+        <button type="button" class="page-tab sidebar-link" data-page="history" role="tab" aria-selected="false" title="Lịch sử check-in">
+          <span class="sidebar-link-icon" aria-hidden="true">📋</span>
+          <span class="sidebar-link-text">Lịch sử check-in</span>
+        </button>
+        <button type="button" class="page-tab sidebar-link page-tab-admin hidden" data-page="admin" role="tab" aria-selected="false" title="Quản trị demo">
+          <span class="sidebar-link-icon" aria-hidden="true">⚙️</span>
+          <span class="sidebar-link-text">Quản trị demo</span>
+        </button>
+      </nav>
+      <div class="sidebar-session" id="brand-actions" aria-live="polite"></div>
+    </aside>
 
-        <div id="panel-register" class="panel active" role="tabpanel">
-          <h2>Đăng ký tài xế</h2>
-          <p class="subtitle" id="register-subtitle">Lưu ảnh tham chiếu + embedding vào hệ thống.</p>
-          <form id="form-register">
-            <div class="field field-admin-only" id="field-reg-driver-id">
-              <label for="reg-driver-id">Mã tài xế</label>
-              <input id="reg-driver-id" name="driver_id" type="text" maxlength="64" placeholder="D001">
-            </div>
-            <div class="field">
-              <label for="reg-full-name">Họ tên</label>
-              <input id="reg-full-name" name="full_name" type="text" required maxlength="255" placeholder="Nguyễn Văn A">
-            </div>
-            <div class="field">
-              <label for="reg-image">Ảnh tham chiếu</label>
-              <input id="reg-image" name="image" type="file" accept="image/jpeg,image/png" required>
-              <div class="preview" id="reg-preview">
-                <span class="preview-empty">Chọn ảnh để xem trước</span>
+    <div class="demo-main shell shell-wide">
+      <div id="page-demo" class="page-panel active" role="tabpanel">
+        <div class="demo-grid">
+        <div class="card card-form">
+          <div class="tabs tabs-inner" role="tablist" aria-label="Thao tác face">
+            <button type="button" class="tab active" data-tab="register" role="tab">Đăng ký tài xế</button>
+            <button type="button" class="tab" data-tab="verify" role="tab">Xác thực khuôn mặt</button>
+          </div>
+
+          <div id="panel-register" class="panel active" role="tabpanel">
+            <form id="form-register" class="form-stack">
+              <div class="form-row form-row-split">
+                <div class="field field-admin-only" id="field-reg-driver-id">
+                  <label for="reg-driver-id">Mã tài xế</label>
+                  <input id="reg-driver-id" name="driver_id" type="text" maxlength="64" placeholder="D0001">
+                </div>
+                <div class="field">
+                  <label for="reg-full-name">Họ tên</label>
+                  <input id="reg-full-name" name="full_name" type="text" required maxlength="255" placeholder="Nguyễn Văn A">
+                </div>
               </div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-block" id="btn-register">
-              Gửi đăng ký
-            </button>
-          </form>
+              <div class="field field-image-picker" data-demo-camera data-input-id="reg-image" data-preview-id="reg-preview">
+                <label for="reg-image">Ảnh tham chiếu</label>
+                <div class="image-source-bar">
+                  <button type="button" class="btn btn-secondary btn-sm image-source-btn is-active" data-source="file">Chọn file</button>
+                  <button type="button" class="btn btn-secondary btn-sm image-source-btn" data-source="camera">Chụp camera</button>
+                </div>
+                <input id="reg-image" name="image" type="file" accept="image/jpeg,image/png" required>
+                <div class="camera-live hidden">
+                  <video class="camera-video" playsinline autoplay muted></video>
+                  <button type="button" class="btn btn-primary btn-sm btn-capture-shot">Chụp ảnh</button>
+                </div>
+                <p class="camera-status hidden" role="status" aria-live="polite"></p>
+              </div>
+              <div class="form-preview">
+                <span class="preview-label">Xem trước</span>
+                <div class="preview preview-large" id="reg-preview">
+                  <span class="preview-empty">Chọn ảnh hoặc chụp camera để xem trước</span>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" id="btn-register">
+                Gửi đăng ký
+              </button>
+            </form>
+          </div>
+
+          <div id="panel-verify" class="panel" role="tabpanel">
+            <form id="form-verify" class="form-stack">
+              <div class="field field-admin-only" id="field-ver-driver-id">
+                <label for="ver-driver-id">Mã tài xế</label>
+                <input id="ver-driver-id" name="driver_id" type="text" maxlength="64" placeholder="D0001">
+              </div>
+              <div class="field field-image-picker" data-demo-camera data-input-id="ver-image" data-preview-id="ver-preview">
+                <label for="ver-image">Ảnh cần xác thực</label>
+                <div class="image-source-bar">
+                  <button type="button" class="btn btn-secondary btn-sm image-source-btn is-active" data-source="file">Chọn file</button>
+                  <button type="button" class="btn btn-secondary btn-sm image-source-btn" data-source="camera">Chụp camera</button>
+                </div>
+                <input id="ver-image" name="image" type="file" accept="image/jpeg,image/png" required>
+                <div class="camera-live hidden">
+                  <video class="camera-video" playsinline autoplay muted></video>
+                  <button type="button" class="btn btn-primary btn-sm btn-capture-shot">Chụp ảnh</button>
+                </div>
+                <p class="camera-status hidden" role="status" aria-live="polite"></p>
+              </div>
+              <div class="form-preview">
+                <span class="preview-label">Xem trước</span>
+                <div class="preview preview-large" id="ver-preview">
+                  <span class="preview-empty">Chọn ảnh hoặc chụp camera để xem trước</span>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" id="btn-verify">
+                Gửi xác thực
+              </button>
+            </form>
+          </div>
         </div>
 
-        <div id="panel-verify" class="panel" role="tabpanel">
-          <h2>Xác thực khuôn mặt</h2>
-          <p class="subtitle" id="verify-subtitle">So khớp ảnh chụp với embedding đã đăng ký.</p>
-          <form id="form-verify">
-            <div class="field field-admin-only" id="field-ver-driver-id">
-              <label for="ver-driver-id">Mã tài xế</label>
-              <input id="ver-driver-id" name="driver_id" type="text" maxlength="64" placeholder="D001">
-            </div>
-            <div class="field">
-              <label for="ver-image">Ảnh cần xác thực</label>
-              <input id="ver-image" name="image" type="file" accept="image/jpeg,image/png" required>
-              <div class="preview" id="ver-preview">
-                <span class="preview-empty">Chọn ảnh để xem trước</span>
-              </div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-block" id="btn-verify">
-              Gửi xác thực
-            </button>
-          </form>
+        <div class="card result-card">
+          <div class="result-heading">
+            <h2>Kết quả API</h2>
+            <div id="result-thresholds" class="result-thresholds" aria-live="polite"></div>
+          </div>
+
+          <div id="result-summary" class="result-summary hidden"></div>
+          <div id="result-score-legend" class="score-legend hidden" aria-live="polite"></div>
+          <div id="result-pipeline" class="pipeline-steps hidden" aria-live="polite"></div>
+          <div id="result-metrics" class="metrics hidden"></div>
+          <pre id="result-json" class="json-out empty">Chưa có kết quả — gửi form bên trái.</pre>
         </div>
       </div>
 
-      <div class="card result-card">
-        <h2>Kết quả API</h2>
-        <p class="subtitle">Envelope JSON từ face pipeline (qua BFF).</p>
-
-        <div id="result-summary" class="result-summary hidden"></div>
-        <div id="result-metrics" class="metrics hidden"></div>
-        <pre id="result-json" class="json-out empty">Chưa có kết quả — gửi form bên trái.</pre>
+      <div class="card agent-log-card">
+        <div class="agent-log-header">
+          <div>
+            <h2>Agent log</h2>
+            <p class="subtitle">Input/output đầy đủ — copy paste cho AI agent (form fields, BFF forward, JSON response, curl).</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-agent-log" disabled>
+            Copy log
+          </button>
+        </div>
+        <pre id="agent-log" class="json-out agent-log empty">Chưa có log — gửi form để tạo.</pre>
       </div>
     </div>
 
-    <div class="card agent-log-card">
-      <div class="agent-log-header">
-        <div>
-          <h2>Agent log</h2>
-          <p class="subtitle">Input/output đầy đủ — copy paste cho AI agent (form fields, BFF forward, JSON response, curl).</p>
+    <div id="page-history" class="page-panel" role="tabpanel">
+      <div id="user-dashboard" class="card dashboard-card">
+        <div class="dashboard-header">
+          <div>
+            <h2>Tài khoản &amp; lịch sử check-in</h2>
+            <p class="subtitle">Ảnh tham chiếu và các lần xác thực gần đây.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-user-dashboard">
+            Làm mới
+          </button>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-agent-log" disabled>
-          Copy log
-        </button>
+        <div id="user-profile" class="profile-panel" aria-live="polite">
+          <p class="dashboard-loading">Đang tải…</p>
+        </div>
+        <h3 class="dashboard-subtitle">Lịch sử xác thực</h3>
+        <div id="user-verify-history" class="history-panel" aria-live="polite">
+          <p class="dashboard-loading">Đang tải…</p>
+        </div>
       </div>
-      <pre id="agent-log" class="json-out agent-log empty">Chưa có log — gửi form để tạo.</pre>
+    </div>
+
+    <div id="page-admin" class="page-panel page-panel-admin" role="tabpanel">
+      <div id="admin-dashboard" class="card dashboard-card">
+        <div class="dashboard-header">
+          <div>
+            <h2>Quản trị demo</h2>
+            <p class="subtitle">Tài khoản web, tài xế enroll và lịch sử check-in (admin).</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-admin-dashboard">
+            Làm mới
+          </button>
+        </div>
+        <h3 class="dashboard-subtitle">Tài khoản demo</h3>
+        <div id="admin-users-list" class="history-panel" aria-live="polite">
+          <p class="dashboard-loading">Đang tải…</p>
+        </div>
+        <h3 class="dashboard-subtitle">Tài xế đã enroll</h3>
+        <div id="admin-drivers-list" class="history-panel" aria-live="polite"></div>
+        <div id="admin-driver-detail" class="driver-detail-panel hidden">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-detail-back">
+            ← Danh sách
+          </button>
+          <div class="admin-detail-actions">
+            <button type="button" class="btn btn-danger btn-sm" id="btn-admin-delete-driver">
+              Xóa tài xế
+            </button>
+          </div>
+          <div id="admin-driver-detail-body" class="profile-panel" aria-live="polite"></div>
+          <h3 class="dashboard-subtitle">Lịch sử xác thực</h3>
+          <div id="admin-driver-history" class="history-panel" aria-live="polite"></div>
+        </div>
+      </div>
     </div>
   </div>
+</div>
 
-  <script src="/demo/static/demo-common.js?v=1"></script>
-  <script src="/demo/static/app.js?v=5" defer></script>
+  <script src="/demo/static/demo-common.js?v=4"></script>
+  <script src="/demo/static/camera.js?v=1"></script>
+  <script src="/demo/static/dashboard.js?v=5" defer></script>
+  <script src="/demo/static/app.js?v=11" defer></script>
 </body>
 </html>

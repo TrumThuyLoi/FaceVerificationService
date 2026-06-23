@@ -192,7 +192,7 @@ CREATE INDEX idx_register_requests_created_at ON register_requests (created_at);
 
 ### `demo_users` (Demo Web UI — Phase 11)
 
-Tài khoản **user demo** cho web UI — **không** liên quan bảng `drivers` (tài xế face). Đặc tả: [`docs/DEMO_UI.md`](DEMO_UI.md).
+Tài khoản **user demo** cho web UI — **tách** bảng `drivers` (face pipeline). **Phase 12:** không gộp schema; signup orchestration tạo cả hai (`driver_id` = `username`). Đặc tả: [`docs/DEMO_UI.md`](DEMO_UI.md).
 
 ```sql
 CREATE TABLE demo_users (
@@ -208,9 +208,9 @@ CREATE TABLE demo_users (
 
 | Cột | Mô tả |
 |-----|-------|
-| `username` | Unique — đăng ký qua `/demo/register`; **Phase 12:** đồng thời là `driver_id` face cho user thường |
-| `password_hash` | bcrypt — **không** lưu plaintext |
-| `role` *(Phase 12)* | `user` \| `admin` — admin seed, demo không giới hạn |
+| `username` | Unique — **Phase 12.4b:** nhập lúc signup; đồng thời là `drivers.driver_id` (user thường) |
+| `password_hash` | bcrypt — **không** lưu plaintext; **không** chuyển sang `drivers` |
+| `role` *(Phase 12)* | `user` \| `admin` — admin seed; user tạo qua signup |
 
 Bật route: `DEMO_UI_ENABLED=true` — xem [`.env.example`](../.env.example).
 

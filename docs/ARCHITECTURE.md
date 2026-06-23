@@ -220,16 +220,18 @@ Thứ tự cố định (không đổi trừ khi có lý do kỹ thuật rõ rà
 ## 10. Demo Web UI (tùy chọn)
 
 ```
-Browser → /demo/register|login (demo_users) → /demo → /demo/api/* (BFF) → face API + X-API-Key
+Browser → /demo/register (signup: user + face) → /demo/login (JWT)
+       → /demo (user: verify; admin: enroll+verify) → /demo/api/* (BFF) → face API + X-API-Key
 ```
 
 | Thành phần | Trách nhiệm |
 |------------|-------------|
-| `demo_users` | Username + password_hash — đăng ký / đăng nhập web |
-| `web/demo/` | Trang register, login, form face tài xế |
-| Demo BFF | Proxy multipart; gắn `X-API-Key` |
+| `demo_users` | Auth web (username, password_hash, role) — **tách** `drivers` |
+| `drivers` | Face enrollment; `driver_id` = `username` cho user thường |
+| `web/demo/` | Signup, login, verify / admin face forms |
+| Demo BFF + JWT | Bearer bảo vệ API; proxy multipart + `X-API-Key` |
 
-Không JWT/session (MVP). User demo **≠** tài xế (`drivers`). [`docs/DEMO_UI.md`](DEMO_UI.md) — ADR-5.
+Phase 12: signup gộp một request; user không enroll lần 2. [`docs/DEMO_UI.md`](DEMO_UI.md) — ADR-5 amend.
 
 ---
 

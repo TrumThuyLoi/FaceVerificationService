@@ -127,10 +127,20 @@ def minio_available(settings: Settings) -> bool:
 
 
 def delete_drivers(session: Session, *driver_ids: str) -> None:
+    """Delete driver rows only — face API contract tests (not demo_users sync)."""
     if not driver_ids:
         return
     session.execute(delete(Driver).where(Driver.driver_id.in_(driver_ids)))
     session.commit()
+
+
+def purge_demo_pairs(session: Session, *driver_ids: str) -> None:
+    """Delete demo_users + drivers + audit for each id (demo flow cleanup)."""
+    from app.demo.pair_sync import purge_demo_pair
+
+    settings = get_settings()
+    for driver_id in driver_ids:
+        purge_demo_pair(session, driver_id, settings=settings)
 
 
 def delete_verify_audit(request_id: uuid.UUID) -> None:

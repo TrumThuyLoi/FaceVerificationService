@@ -193,6 +193,14 @@ Dataset **không** commit ảnh khuôn mặt thật vào git public — lưu n�
 
 Helper `tests/datasets/cfbd.py` quét `Stimuli/`; label = cột **`model`** (`D0001`, …) — xem [`data/README.md`](../data/README.md). Integration `-m dataset` dùng subset cố định — không quét full tập mỗi PR.
 
+**Quy ước `driver_id` trong test:**
+
+| Phạm vi | Ví dụ | Ghi chú |
+|---------|-------|---------|
+| Demo UI / signup / smoke / CFBD | `D0001`, `D0002`, … | `app.demo.defaults.DEMO_CFBD_DRIVER_ID_SMOKE`; `tests/support/demo_pair.py` |
+| Face API contract (unit/integration) | `D001` | `tests/support/face_api_ids.FACE_API_GENERIC_DRIVER_ID` — **không** đổi sang `D0001` |
+| Benchmark latency | `LATENCY_PROFILE` | `tests/benchmark/verify_latency.py` |
+
 Registry benchmark (phase 8): `data/manifest.csv` — cột `identity` = **`model` đầy đủ**, `path` = `data/CFBD/Stimuli/...`; regenerate: `python scripts/build_manifest.py`.
 
 ### 5.1 Cấu trúc dataset & fixture

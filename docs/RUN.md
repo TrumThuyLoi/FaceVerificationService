@@ -48,6 +48,10 @@ Runbook: **chuẩn bị host → stack Docker → từng thành phần → test 
 | Demo `role` + admin seed (12.1) | `migrations/versions/0006_demo_users_role.py`, `app/demo/roles.py` | `tests/unit/test_demo_roles.py`, `tests/integration/test_demo_admin_seed.py -m db` | [`docs/DEMO_UI.md`](DEMO_UI.md) |
 | Demo JWT Bearer (12.2) | `app/demo/jwt_tokens.py`, `app/demo/deps.py` | `tests/unit/test_demo_jwt.py`, `tests/integration/test_demo_jwt.py -m db` | [`docs/DEMO_UI.md`](DEMO_UI.md) |
 | Demo BFF RBAC (12.3) | `app/demo/rbac.py`, `app/demo/bff.py` | `tests/unit/test_demo_rbac.py`, `tests/unit/test_demo_bff.py` | [`docs/DEMO_UI.md`](DEMO_UI.md) |
+| Demo signup gộp (12.4b) | `app/demo/signup.py`, `web/demo/register.js` | `tests/integration/test_demo_signup_flow.py -m db` | [`docs/DEMO_UI.md`](DEMO_UI.md) §5.3 |
+| Demo flow integration (12.7) | `tests/integration/test_demo_signup_flow.py`, `test_demo_jwt.py` | `pytest tests/integration/test_demo_signup_flow.py tests/integration/test_demo_jwt.py -m db -q` | [`docs/DEMO_UI.md`](DEMO_UI.md) §11 |
+| Demo read + presign (12.5) | `app/demo/read.py`, `app/demo/bff.py` | `tests/unit/test_demo_read.py`, `tests/unit/test_image_storage_presign.py` | [`docs/DEMO_UI.md`](DEMO_UI.md) §5.2 |
+| Demo dashboard UI (12.6) | `web/demo/dashboard.js`, `web/demo/index.html` | `tests/unit/test_demo_ui.py` | [`docs/DEMO_UI.md`](DEMO_UI.md) §6 |
 
 ---
 
@@ -211,7 +215,7 @@ docker compose $COMPOSE_DEV exec app alembic current   # kỳ vọng: 0006_demo_
 docker compose exec postgres psql -U faceverify -d faceverify_db -c "\dt"
 ```
 
-Log app `relation "drivers" does not exist` → chưa migrate — chạy lệnh trên, không phải lỗi stale `D001`.
+Log app `relation "drivers" does not exist` → chưa migrate — chạy lệnh trên, không phải lỗi stale `D0001`.
 
 **Adminer (UI xem/sửa DB — dev):** overlay `docker-compose.admin.yml`, profile `admin`:
 
@@ -297,6 +301,16 @@ alembic upgrade head   # revision 0006_demo_users_role (admin seed — xem DEMO_
 
 # Migration 0006 chỉ tạo admin lần đầu upgrade. Nếu đã xóa admin hoặc đổi mật khẩu:
 PYTHONPATH=. python scripts/reset_demo_admin.py
+
+# Tài khoản tài xế (role=user) — mật khẩu dev/test mặc định: 12345678 (app/demo/defaults.py).
+# Seed cặp demo_users+drivers (signup gộp): scripts/demo_pair.py hoặc ./scripts/seed_sample_driver.sh
+# Đăng ký tay qua /demo/register giữ password do user chọn. Reset password user hiện có:
+PYTHONPATH=. python scripts/reset_demo_driver_passwords.py
+
+# Purge một cặp (user+driver+audit): PYTHONPATH=. python scripts/demo_pair.py purge --id D0001
+# Xóa sạch dev (hướng 1): xóa mọi drivers + user (trừ admin) + audit — D0001/D0002 test, user lệch.
+# Sau đó đăng ký lại qua /demo/register (signup gộp: demo_users.username = drivers.driver_id).
+PYTHONPATH=. python scripts/reset_demo_dev_data.py --yes
 
 # Bắt buộc rebuild sau khi bật demo lần đầu (bcrypt) hoặc sau Phase 12.2 (PyJWT trong requirements.txt)
 export DOCKER_BUILDKIT=1
@@ -521,11 +535,11 @@ docker compose $COMPOSE_DEV up -d --build
 ./scripts/init-minio.sh
 docker compose $COMPOSE_DEV exec app alembic upgrade head   # bắt buộc trước register/verify
 pytest tests/integration/test_docker_smoke.py -m docker -q -rs
-# hoặc (script mặc định dev overlay + init MinIO + xóa D001 cũ)
+# hoặc (script mặc định dev overlay + init MinIO + signup D0001 demo pair)
 ./scripts/docker-smoke.sh
 ```
 
-Kỳ vọng smoke pytest: **3 passed** (`test_docker_health_ok`, `test_docker_verify_pipeline`, `test_docker_verify_driver_not_found`).
+Kỳ vọng smoke pytest: **3 passed** (`test_docker_health_ok`, `test_docker_verify_pipeline`, `test_docker_verify_driver_not_found`). Sau smoke: login demo **`D0001` / `12345678`** (cần `DEMO_UI_ENABLED=true`).
 
 **Integration API contract** (docs/TESTING.md §3, mock AI + Postgres):
 
@@ -538,7 +552,7 @@ Kỳ vọng: **21 passed** (V-02–V-10, R-01–R-07 mocked paths, H-*, A-*). C�
 | Test | Pass khi |
 |------|----------|
 | `test_docker_health_ok` | `GET /health` → `success`, `device: cpu` |
-| `test_docker_verify_*` | Xóa `D001` cũ (tự động qua Postgres host hoặc thủ công) → `POST /drivers/register` thành công → `POST /verify` với `verify_face.jpg` → `verified`, `similarity_score` ≥ `FACE_MATCH_THRESHOLD` (0.25). `SPOOF_DETECTED` chỉ khi anti-spoof fail |
+| `test_docker_verify_*` | `purge` + `POST /demo/api/signup` D0001 (demo_users + drivers) → `POST /verify` với `verify_face.jpg` → `verified`, `similarity_score` ≥ `FACE_MATCH_THRESHOLD` (0.25). `SPOOF_DETECTED` chỉ khi anti-spoof fail |
 | `test_docker_verify_driver_not_found` | `driver_id=D999` (chưa register) → `DRIVER_NOT_FOUND` |
 
 **Lỗi thường gặp**
@@ -546,12 +560,12 @@ Kỳ vọng: **21 passed** (V-02–V-10, R-01–R-07 mocked paths, H-*, A-*). C�
 | Triệu chứng | Nguyên nhân | Cách xử lý |
 |-------------|-------------|------------|
 | Register/verify **HTTP 500**; log app `relation "drivers" does not exist` | **Chưa migrate** — Postgres healthy nhưng thiếu schema | `docker compose $COMPOSE_DEV exec app alembic upgrade head` (§4.2); `\dt` trong psql phải thấy `drivers` |
-| Register/verify trả **`not_match`** (HTTP 200) | `D001` đã tồn tại với embedding cũ (đổi `verify_face.jpg` nhưng DB giữ reference cũ) | Test/script **xóa `D001` trước register**; hoặc `docker compose … down -v` reset Postgres (rồi migrate lại) |
+| Register/verify trả **`not_match`** (HTTP 200) | `D0001` đã tồn tại với embedding cũ (đổi `verify_face.jpg` nhưng DB giữ reference cũ) | `PYTHONPATH=. python scripts/demo_pair.py purge --id D0001` rồi seed lại; hoặc `docker compose … down -v` reset Postgres (rồi migrate lại) |
 | Register/verify **HTTP 500** (khác) | Lỗi app chưa map envelope (MinIO/model crash, …) | `docker compose $COMPOSE_DEV logs app --tail 50`; kiểm tra `fetch_models`, `./scripts/init-minio.sh` |
 | Register trả `NO_FACE_DETECTED` trên `verify_face.jpg` | Container **không có** InsightFace trong `/app/models` | `$COMPOSE_DEV up -d` sau `fetch_models`, hoặc copy model vào volume production |
-| `DRIVER_ALREADY_EXISTS` khi smoke | Postgres không reach được từ host (`.env` thiếu `POSTGRES_HOST=localhost`) | Sửa `.env` theo `.env.example`; hoặc `docker compose exec postgres psql … -c "DELETE FROM drivers WHERE driver_id='D001';"` |
+| Signup smoke fail / login `D0001` fail | Chỉ có `drivers` (seed cũ qua face API) hoặc `DEMO_UI_ENABLED=false` | `DEMO_UI_ENABLED=true`; `demo_pair.py purge --id D0001` + `seed`; hoặc `./scripts/seed_sample_driver.sh` |
 
-Fixture `tests/fixtures/images/verify_face.jpg`: tạo lại bằng `python scripts/generate_test_fixtures.py` (cần `data/CFBD/Stimuli/`). Sau khi regenerate fixture, **bắt buộc** xóa `D001` (test tự xóa nếu Postgres host OK).
+Fixture `tests/fixtures/images/verify_face.jpg`: tạo lại bằng `python scripts/generate_test_fixtures.py` (cần `data/CFBD/Stimuli/`). Sau khi regenerate fixture, **purge + seed lại D0001** (`demo_pair.py` hoặc smoke tự purge).
 
 **Ghi chú:** API hiện trả HTTP 500 khi SQLAlchemy lỗi (vd. thiếu bảng) thay vì envelope `DATABASE_ERROR` — xem log container để phân biệt với lỗi nghiệp vụ (HTTP 200 + `error.code`).
 
@@ -765,13 +779,13 @@ curl -s http://localhost:8000/health
 # Lần đầu: register reference trước (xem register curl bên dưới)
 curl -s -X POST http://localhost:8000/verify \
   -H "X-API-Key: dev-api-key-change-me" \
-  -F "driver_id=D001" \
+  -F "driver_id=D0001" \
   -F "image=@tests/fixtures/images/verify_face.jpg;type=image/jpeg"
 
 # Register (pipeline + persist + audit)
 curl -s -X POST http://localhost:8000/drivers/register \
   -H "X-API-Key: dev-api-key-change-me" \
-  -F "driver_id=D001" \
+  -F "driver_id=D0001" \
   -F "full_name=Nguyen Van A" \
   -F "image=@tests/fixtures/images/verify_face.jpg;type=image/jpeg"
 ```
@@ -780,7 +794,7 @@ Pipeline thật trên `/verify`: **detect** → **anti-spoof** → **align** →
 
 | `driver_id` | Ảnh | Kết quả kỳ vọng |
 |-------------|-----|-----------------|
-| đã register (vd. `D001`) | cùng người / `verify_face.jpg` | `final_result: "verified"`, `similarity_score` ≥ `FACE_MATCH_THRESHOLD` (0.25) |
+| đã register (vd. `D0001`) | cùng người / `verify_face.jpg` | `final_result: "verified"`, `similarity_score` ≥ `FACE_MATCH_THRESHOLD` (0.25) |
 | đã register | khác người / không mặt / spoof | `not_match`, `NO_FACE_DETECTED`, hoặc `SPOOF_DETECTED` |
 | chưa register (vd. `D999`) | bất kỳ | `DRIVER_NOT_FOUND` |
 
@@ -845,14 +859,13 @@ docker compose $COMPOSE_DEV exec app alembic upgrade head
 
 | Biến | Mặc định | Ghi chú |
 |------|----------|---------|
-| `DRIVER_ID` | `D001` | Business id |
+| `DRIVER_ID` | `D0001` | = `demo_users.username` sau seed (CFBD model) |
 | `DRIVER_FULL_NAME` | `Sample Driver` | |
 | `SEED_IMAGE` | `tests/fixtures/images/verify_face.jpg` | |
 | `BASE_URL` | `http://localhost:8000` | |
-| `API_KEY` | từ `.env` | |
-| `FORCE=1` | — | Xóa row `drivers` cũ trước register |
+| `FORCE=1` | — | `demo_pair.py purge` trước seed |
 
-Ghi đè driver đã tồn tại: `FORCE=1 ./scripts/seed_sample_driver.sh`
+Ghi đè cặp đã tồn tại: `FORCE=1 ./scripts/seed_sample_driver.sh` — login sau seed: `D0001` / `12345678` (mặc định `DEMO_DEFAULT_DRIVER_PASSWORD`).
 
 ### 8.2 Backup PostgreSQL
 

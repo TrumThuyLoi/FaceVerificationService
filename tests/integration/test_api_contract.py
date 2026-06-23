@@ -37,6 +37,7 @@ from tests.integration.api_support import (
     settings,
     spoof_threshold_between_live_and_degraded,
 )
+from tests.support.face_api_ids import FACE_API_GENERIC_DRIVER_ID
 
 pytestmark = pytest.mark.integration
 
@@ -104,7 +105,7 @@ def test_v07_v09_invalid_image(
 ) -> None:
     response = api_client.post(
         "/verify",
-        data={"driver_id": "D001"},
+        data={"driver_id": FACE_API_GENERIC_DRIVER_ID},
         files={"image": (filename, payload, content_type)},
         headers={"X-API-Key": API_KEY},
     )
@@ -127,7 +128,7 @@ def test_v07_v09_invalid_image(
 def test_v10_verify_unauthorized(api_client_no_db: TestClient) -> None:
     response = api_client_no_db.post(
         "/verify",
-        data={"driver_id": "D001"},
+        data={"driver_id": FACE_API_GENERIC_DRIVER_ID},
         files={"image": ("photo.jpg", fixture_bytes("minimal.jpg"), "image/jpeg")},
     )
     assert response.status_code == 401

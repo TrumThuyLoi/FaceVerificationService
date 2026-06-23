@@ -11,6 +11,14 @@ const UPSTREAM_BY_BFF = {
 };
 
 let currentSession = null;
+let demoPipelineConfig = {
+  anti_spoof_threshold: 0.3,
+  face_match_threshold: 0.25,
+  live_score_min: 0,
+  live_score_max: 1,
+  similarity_score_min: -1,
+  similarity_score_max: 1,
+};
 
 function getToken() {
   return typeof demoGetToken === "function" ? demoGetToken() : sessionStorage.getItem(TOKEN_KEY);
@@ -66,29 +74,32 @@ function applyRoleUI(session) {
   const adminFields = document.querySelectorAll(".field-admin-only");
   const regDriverInput = document.getElementById("reg-driver-id");
   const verDriverInput = document.getElementById("ver-driver-id");
-  const registerSubtitle = document.getElementById("register-subtitle");
-  const verifySubtitle = document.getElementById("verify-subtitle");
   const brandActions = document.getElementById("brand-actions");
+  const registerTab = document.querySelector('.tabs-inner .tab[data-tab="register"]');
+  const verifyTab = document.querySelector('.tabs-inner .tab[data-tab="verify"]');
+  const panelRegister = document.getElementById("panel-register");
+  const panelVerify = document.getElementById("panel-verify");
+  const adminPageTab = document.querySelector('.page-tab[data-page="admin"]');
 
   adminFields.forEach((el) => {
     el.classList.toggle("hidden", !isAdmin);
   });
 
+  if (adminPageTab) {
+    adminPageTab.classList.toggle("hidden", !isAdmin);
+  }
+
   if (regDriverInput) regDriverInput.required = isAdmin;
   if (verDriverInput) verDriverInput.required = isAdmin;
 
-  if (registerSubtitle) {
-    registerSubtitle.textContent = isAdmin
-      ? "Admin: nhập mã tài xế tùy ý + ảnh tham chiếu."
-      : "User: mã tài xế = username của bạn (" +
-        session.username +
-        ") — chỉ cần họ tên + ảnh.";
-  }
-
-  if (verifySubtitle) {
-    verifySubtitle.textContent = isAdmin
-      ? "Admin: chọn mã tài xế cần xác thực."
-      : "User: xác thực khuôn mặt cho tài khoản " + session.username + ".";
+  if (!isAdmin && registerTab && verifyTab && panelRegister && panelVerify) {
+    registerTab.classList.add("hidden");
+    registerTab.classList.remove("active");
+    panelRegister.classList.remove("active");
+    verifyTab.classList.add("active");
+    panelVerify.classList.add("active");
+  } else if (registerTab) {
+    registerTab.classList.remove("hidden");
   }
 
   if (typeof demoRenderBrandSession === "function") {
@@ -110,21 +121,69 @@ function buildSubmitFormData(form) {
 }
 
 function initTabs() {
-  const tabs = document.querySelectorAll(".tab");
+  const tablists = document.querySelectorAll(".tabs-inner");
   const panels = {
     register: document.getElementById("panel-register"),
     verify: document.getElementById("panel-verify"),
   };
 
-  tabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      tabs.forEach((t) => t.classList.remove("active"));
-      tab.classList.add("active");
-      Object.values(panels).forEach((p) => p.classList.remove("active"));
-      const key = tab.dataset.tab;
-      if (panels[key]) panels[key].classList.add("active");
+  tablists.forEach((tablist) => {
+    const tabs = tablist.querySelectorAll(".tab");
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        if (typeof demoCameraStopAll === "function") {
+          demoCameraStopAll();
+        }
+        tabs.forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        Object.values(panels).forEach((p) => p.classList.remove("active"));
+        const key = tab.dataset.tab;
+        if (panels[key]) panels[key].classList.add("active");
+      });
     });
   });
+}
+
+function initPageTabs() {
+  const panels = {
+    demo: document.getElementById("page-demo"),
+    history: document.getElementById("page-history"),
+    admin: document.getElementById("page-admin"),
+  };
+
+  function activatePage(pageKey) {
+    if (typeof demoCameraStopAll === "function") {
+      demoCameraStopAll();
+    }
+    document.querySelectorAll(".page-tab").forEach((tab) => {
+      const isActive = tab.dataset.page === pageKey && !tab.classList.contains("hidden");
+      tab.classList.toggle("active", isActive);
+      tab.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+    Object.entries(panels).forEach(([key, panel]) => {
+      if (panel) panel.classList.toggle("active", key === pageKey);
+    });
+    if (
+      pageKey === "admin" &&
+      typeof dashLoadAdminUsers === "function" &&
+      currentSession &&
+      currentSession.role === ROLE_ADMIN
+    ) {
+      dashLoadAdminUsers();
+      dashLoadAdminDrivers();
+    }
+  }
+
+  document.querySelectorAll(".page-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      if (tab.classList.contains("hidden")) return;
+      const pageKey = tab.dataset.page;
+      if (!pageKey || !panels[pageKey]) return;
+      activatePage(pageKey);
+    });
+  });
+
+  activatePage("demo");
 }
 
 function bindPreview(inputId, previewId) {
@@ -344,36 +403,251 @@ function roundScoresForJson(_key, value) {
   return value;
 }
 
-function renderResult(payload) {
+function roundScoresForJson(_key, value) {
+  if (
+    (_key === "live_score" || _key === "similarity_score") &&
+    (typeof value === "number" || typeof value === "string")
+  ) {
+    const num = Number(value);
+    if (Number.isFinite(num)) {
+      return Number(num.toFixed(4));
+    }
+  }
+  return value;
+}
+
+async function fetchPipelineConfig() {
+  try {
+    const response = await fetch("/demo/api/config");
+    if (response.ok) {
+      const cfg = await response.json();
+      demoPipelineConfig = { ...demoPipelineConfig, ...cfg };
+    }
+  } catch (_err) {
+    /* keep defaults */
+  }
+}
+
+function formatThreshold(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toFixed(2);
+}
+
+function renderVerifyThresholdsHeading() {
+  const heading = document.getElementById("result-thresholds");
+  if (!heading) return;
+
+  const cfg = demoPipelineConfig;
+  heading.innerHTML =
+    '<p class="result-thresholds-title">Ngưỡng điểm (verify)</p>' +
+    '<ul class="result-thresholds-list">' +
+    '<li><span class="threshold-label">live_score</span> ∈ [' +
+    formatThreshold(cfg.live_score_min) +
+    ", " +
+    formatThreshold(cfg.live_score_max) +
+    '] — ảnh thật khi ≥ <span class="threshold-value">' +
+    formatThreshold(cfg.anti_spoof_threshold) +
+    "</span> (ANTI_SPOOF_THRESHOLD)</li>" +
+    '<li><span class="threshold-label">similarity_score</span> ∈ [' +
+    formatThreshold(cfg.similarity_score_min) +
+    ", " +
+    formatThreshold(cfg.similarity_score_max) +
+    '] (cosine) — khớp khuôn mặt khi ≥ <span class="threshold-value">' +
+    formatThreshold(cfg.face_match_threshold) +
+    "</span> (FACE_MATCH_THRESHOLD)</li>" +
+    "</ul>";
+}
+
+function renderScoreLegend(action) {
+  const legend = document.getElementById("result-score-legend");
+  const heading = document.getElementById("result-thresholds");
+  if (!legend) return;
+
+  const cfg = demoPipelineConfig;
+  if (action === "verify_driver") {
+    legend.classList.add("hidden");
+    legend.innerHTML = "";
+    if (heading) renderVerifyThresholdsHeading();
+    return;
+  }
+
+  if (action === "register_driver") {
+    if (heading) {
+      heading.innerHTML =
+        '<p class="result-thresholds-title">Ngưỡng điểm (register)</p>' +
+        '<ul class="result-thresholds-list">' +
+        '<li><span class="threshold-label">live_score</span> ∈ [0, 1] — anti-spoof khi enroll; ảnh thật khi ≥ <span class="threshold-value">' +
+        formatThreshold(cfg.anti_spoof_threshold) +
+        "</span></li>" +
+        "<li>Register không trả <strong>similarity_score</strong></li>" +
+        "</ul>";
+    }
+    legend.classList.add("hidden");
+    legend.innerHTML = "";
+    return;
+  }
+
+  legend.classList.add("hidden");
+  legend.innerHTML = "";
+}
+
+function pipelineIcon(status) {
+  if (status === "pass") return '<span class="pipe-icon pipe-pass" aria-hidden="true">✓</span>';
+  if (status === "fail") return '<span class="pipe-icon pipe-fail" aria-hidden="true">✗</span>';
+  return '<span class="pipe-icon pipe-skip" aria-hidden="true">–</span>';
+}
+
+function resolveStepStatus(stepIndex, failIndex) {
+  if (failIndex < 0) return "pass";
+  if (stepIndex < failIndex) return "pass";
+  if (stepIndex === failIndex) return "fail";
+  return "skip";
+}
+
+function deriveVerifyPipelineSteps(payload) {
+  const errorCode = payload.error && payload.error.code ? payload.error.code : null;
+  const data = payload.data || {};
+  const failOrder = [
+    "INVALID_IMAGE",
+    "DRIVER_NOT_FOUND",
+    "NO_FACE_DETECTED",
+    "SPOOF_DETECTED",
+    "EMBEDDING_FAILED",
+  ];
+  const steps = [
+    { key: "valid_image", label: "Ảnh hợp lệ (valid_image)" },
+    { key: "driver_found", label: "Tài xế đã enroll" },
+    { key: "face_detected", label: "Phát hiện mặt (face_detected)" },
+    { key: "live_detected", label: "Ảnh thật / anti-spoof (live_detected)" },
+    { key: "face_match", label: "So khớp embedding (face_match)" },
+  ];
+  const failIndex = errorCode ? failOrder.indexOf(errorCode) : -1;
+  if (errorCode && failIndex < 0) {
+    return steps.map((s) => ({ ...s, status: "skip" }));
+  }
+
+  if (payload.success && data.final_result === "verified") {
+    return steps.map((s) => ({ ...s, status: "pass" }));
+  }
+
+  if (payload.success && data.final_result === "not_match") {
+    return steps.map((s, idx) => ({
+      ...s,
+      status: idx < steps.length - 1 ? "pass" : "fail",
+    }));
+  }
+
+  const statusByKey = {
+    valid_image: resolveStepStatus(0, failIndex),
+    driver_found: resolveStepStatus(1, failIndex),
+    face_detected: resolveStepStatus(2, failIndex),
+    live_detected: resolveStepStatus(3, failIndex),
+    face_match: resolveStepStatus(4, failIndex),
+  };
+
+  return steps.map((s) => ({ ...s, status: statusByKey[s.key] || "skip" }));
+}
+
+function deriveRegisterPipelineSteps(payload) {
+  const errorCode = payload.error && payload.error.code ? payload.error.code : null;
+  const failOrder = [
+    "INVALID_IMAGE",
+    "NO_FACE_DETECTED",
+    "SPOOF_DETECTED",
+    "EMBEDDING_FAILED",
+    "DRIVER_ALREADY_EXISTS",
+  ];
+  const steps = [
+    { key: "valid_image", label: "Ảnh hợp lệ (valid_image)" },
+    { key: "face_detected", label: "Phát hiện mặt (face_detected)" },
+    { key: "live_detected", label: "Ảnh thật / anti-spoof (live_detected)" },
+    { key: "enroll_saved", label: "Lưu embedding + ảnh ref" },
+  ];
+  const failIndex = errorCode ? failOrder.indexOf(errorCode) : -1;
+  if (errorCode && failIndex < 0) {
+    return steps.map((s) => ({ ...s, status: "skip" }));
+  }
+
+  if (payload.success) {
+    return steps.map((s) => ({ ...s, status: "pass" }));
+  }
+
+  const statusByKey = {
+    valid_image: resolveStepStatus(0, failIndex),
+    face_detected: resolveStepStatus(1, failIndex),
+    live_detected: resolveStepStatus(2, failIndex),
+    enroll_saved: resolveStepStatus(3, failIndex),
+  };
+
+  return steps.map((s) => ({ ...s, status: statusByKey[s.key] || "skip" }));
+}
+
+function renderPipelineSteps(steps) {
+  const container = document.getElementById("result-pipeline");
+  if (!container) return;
+
+  if (!steps || steps.length === 0) {
+    container.classList.add("hidden");
+    container.innerHTML = "";
+    return;
+  }
+
+  container.classList.remove("hidden");
+  const items = steps
+    .map(function (step) {
+      return (
+        '<li class="pipe-step pipe-' +
+        step.status +
+        '">' +
+        pipelineIcon(step.status) +
+        "<span>" +
+        step.label +
+        "</span></li>"
+      );
+    })
+    .join("");
+
+  container.innerHTML =
+    '<p class="pipeline-title">Các bước pipeline</p><ul class="pipeline-list">' +
+    items +
+    "</ul>";
+}
+
+function renderResult(payload, meta) {
   const summary = document.getElementById("result-summary");
   const metrics = document.getElementById("result-metrics");
   const jsonOut = document.getElementById("result-json");
+  const action = meta && meta.action ? meta.action : null;
+  const error = payload.error || null;
+  const data = payload.data || {};
+  const showPipeline =
+    action === "verify_driver" || action === "register_driver";
 
-  summary.classList.remove("hidden");
-  metrics.classList.remove("hidden");
   summary.innerHTML = "";
   metrics.innerHTML = "";
 
-  const success = payload.success === true;
-  const data = payload.data || {};
-  const error = payload.error || null;
-
-  const statusBadge = document.createElement("span");
-  statusBadge.className = "badge " + (success ? "badge-success" : "badge-error");
-  statusBadge.textContent = success ? "success: true" : "success: false";
-  summary.appendChild(statusBadge);
-
-  if (data.final_result) {
-    const r = document.createElement("span");
-    r.className = "badge badge-neutral";
-    r.textContent = "final_result: " + data.final_result;
-    summary.appendChild(r);
+  if (showPipeline) {
+    summary.classList.add("hidden");
+  } else {
+    summary.classList.remove("hidden");
+    if (error && error.code) {
+      const e = document.createElement("span");
+      e.className = "badge badge-error";
+      e.textContent = "error: " + error.code;
+      summary.appendChild(e);
+    }
   }
-  if (error && error.code) {
-    const e = document.createElement("span");
-    e.className = "badge badge-error";
-    e.textContent = "error: " + error.code;
-    summary.appendChild(e);
+
+  metrics.classList.remove("hidden");
+  renderScoreLegend(action);
+
+  if (action === "verify_driver") {
+    renderPipelineSteps(deriveVerifyPipelineSteps(payload));
+  } else if (action === "register_driver") {
+    renderPipelineSteps(deriveRegisterPipelineSteps(payload));
+  } else {
+    renderPipelineSteps([]);
   }
 
   const metricFields = [
@@ -438,7 +712,7 @@ async function submitForm(form, endpoint, buttonId, meta) {
       };
     }
 
-    renderResult(payload);
+    renderResult(payload, meta);
     renderAgentLog(
       buildAgentLog({
         action: meta.action,
@@ -451,6 +725,14 @@ async function submitForm(form, endpoint, buttonId, meta) {
         durationMs,
       }),
     );
+
+    if (
+      endpoint === "/demo/api/verify" &&
+      payload.success === true &&
+      typeof refreshDashboardAfterVerify === "function"
+    ) {
+      refreshDashboardAfterVerify();
+    }
   } catch (err) {
     const durationMs = Math.round(performance.now() - started);
     const payload = {
@@ -459,7 +741,7 @@ async function submitForm(form, endpoint, buttonId, meta) {
       data: {},
       error: { code: "CLIENT_ERROR", message: String(err) },
     };
-    renderResult(payload);
+    renderResult(payload, meta);
     renderAgentLog(
       buildAgentLog({
         action: meta.action,
@@ -503,6 +785,8 @@ async function initDemoApp() {
   if (!requireAuth()) return;
 
   try {
+    await fetchPipelineConfig();
+    renderVerifyThresholdsHeading();
     currentSession = await fetchSession();
     if (!currentSession) return;
     applyRoleUI(currentSession);
@@ -516,11 +800,17 @@ async function initDemoApp() {
     return;
   }
 
+  initPageTabs();
   initTabs();
-  bindPreview("reg-image", "reg-preview");
-  bindPreview("ver-image", "ver-preview");
+  if (typeof demoInitCameraPickers === "function") {
+    demoInitCameraPickers();
+  }
   initCopyAgentLog();
   initForms();
+
+  if (typeof initDashboard === "function") {
+    await initDashboard(currentSession);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

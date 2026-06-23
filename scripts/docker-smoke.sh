@@ -89,25 +89,17 @@ check "health device cpu" test "$device" = "cpu"
 echo "  device=$device"
 echo
 
-echo "[5/6] POST /drivers/register (seed D001 reference for verify)"
-if compose ps --status running --format '{{.Service}}' 2>/dev/null | grep -q '^postgres$'; then
-  compose exec -T postgres psql -U "${POSTGRES_USER:-faceverify}" -d "${POSTGRES_DB:-faceverify_db}" \
-    -c "DELETE FROM drivers WHERE driver_id='D001';" >/dev/null 2>&1 || true
-fi
-register_json="$(curl -sf -X POST "$BASE_URL/drivers/register" \
-  -H "X-API-Key: $API_KEY" \
-  -F "driver_id=D001" \
-  -F "full_name=Docker Smoke Driver" \
-  -F "image=@${FIXTURE};type=image/jpeg")" || {
-  echo "FAIL  POST /drivers/register"
+echo "[5/6] POST /demo/api/signup (seed D0001 demo pair for verify + login)"
+PYTHONPATH=. python scripts/demo_pair.py purge --id D0001 >/dev/null 2>&1 || true
+if ! PYTHONPATH=. python scripts/demo_pair.py seed \
+  --id D0001 \
+  --full-name "Docker Smoke Driver" \
+  --image "${FIXTURE}" \
+  --base-url "${BASE_URL}"; then
+  echo "FAIL  POST /demo/api/signup (requires DEMO_UI_ENABLED=true)"
   exit 1
-}
-echo "$register_json"
-check "register seed response" python3 -c "
-import json, sys
-d = json.load(sys.stdin)
-sys.exit(0 if d.get('success') is True else 1)
-" <<< "$register_json"
+fi
+echo "  PASS  demo pair D0001 seeded"
 echo
 
 echo "[6/6] POST /verify (full pipeline)"
@@ -118,7 +110,7 @@ fi
 
 verify_json="$(curl -sf -X POST "$BASE_URL/verify" \
   -H "X-API-Key: $API_KEY" \
-  -F "driver_id=D001" \
+  -F "driver_id=D0001" \
   -F "image=@${FIXTURE};type=image/jpeg")" || {
   echo "FAIL  POST /verify"
   exit 1
@@ -128,7 +120,7 @@ check "verify pipeline response" python3 -c "
 import json, sys
 d = json.load(sys.stdin)
 data = d.get('data') or {}
-ok = data.get('driver_id') == 'D001' and (
+ok = data.get('driver_id') == 'D0001' and (
     (
         d.get('success') is True
         and data.get('final_result') == 'verified'

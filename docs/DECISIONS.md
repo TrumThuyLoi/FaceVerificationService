@@ -10,7 +10,7 @@ Ghi lại các quyết định kiến trúc cho **Face Verification Service**. M
 | [ADR-2](#decision-async-audit-for-verify-and-register) | Audit bất đồng bộ (verify + register) | Accepted |
 | [ADR-3](#decision-minio-for-image-storage) | MinIO thay lưu ảnh local | Accepted |
 | [ADR-4](#decision-largest-face-instead-of-multi-face-reject) | Chọn mặt lớn nhất thay vì reject multi-face | Accepted |
-| [ADR-5](#decision-demo-web-ui) | Demo Web UI — user DB + BFF, không JWT | Accepted |
+| [ADR-5](#decision-demo-web-ui) | Demo Web UI — user DB + BFF; amend Phase 12 (JWT, signup gộp) | Accepted |
 
 ---
 
@@ -211,6 +211,19 @@ Dùng **Option 4** — đặc tả: [`docs/DEMO_UI.md`](DEMO_UI.md).
 - Phase 11 ([`PLAN.md`](../PLAN.md)): migration `demo_users`, auth pages, BFF
 - Env: `DEMO_UI_ENABLED` (bật/tắt module)
 - Session/JWT có thể bổ sung sau nếu cần bảo vệ `/demo` mạnh hơn
+
+### Amendment — Phase 12 (2026-06-19)
+
+**Giữ Option 4** (PostgreSQL `demo_users` + BFF, face API không đổi) và **bổ sung:**
+
+| Chủ đề | Quyết định |
+|--------|------------|
+| **JWT** | Bearer HS256 bảo vệ BFF + `GET /demo/api/me` (thay “không JWT” MVP) |
+| **2 bảng** | **Không** gộp `demo_users` vào `drivers`; liên kết `driver_id` = `username` |
+| **Signup tài xế** | Một request (`POST /demo/api/signup`): tạo user + enroll face; user `/demo` chỉ verify |
+| **Rollback** | Face fail lúc signup → xóa `demo_users` vừa tạo |
+
+Chi tiết: [`docs/DEMO_UI.md`](DEMO_UI.md), [`PLAN.md`](../PLAN.md) Phase 12.
 
 ---
 

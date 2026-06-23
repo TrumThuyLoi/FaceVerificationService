@@ -9,7 +9,13 @@ def test_demo_home_loads_html_without_bearer(demo_enabled_client: TestClient) ->
     response = demo_enabled_client.get("/demo")
     assert response.status_code == 200
     assert 'id="form-register"' in response.text
+    assert 'id="user-dashboard"' in response.text
+    assert 'id="admin-dashboard"' in response.text
     assert 'id="brand-actions"' in response.text
+    assert 'data-demo-camera' in response.text
+    assert 'data-input-id="reg-image"' in response.text
+    assert 'data-input-id="ver-image"' in response.text
+    assert "/demo/static/camera.js" in response.text
     assert "session-bar" not in response.text
     assert 'class="nav nav-authenticated"' not in response.text
     assert "Demo face" not in response.text
@@ -55,6 +61,30 @@ def test_demo_static_app_js_has_jwt_client_auth(demo_enabled_client: TestClient)
     assert "brand-actions" in text
     assert "demoRenderBrandSession" in text
     assert "Authorization" in text
+    assert "initDashboard" in text
+    assert "demoInitCameraPickers" in text
+    assert "demoCameraStopAll" in text
+
+
+def test_demo_static_camera_js(demo_enabled_client: TestClient) -> None:
+    response = demo_enabled_client.get("/demo/static/camera.js")
+    assert response.status_code == 200
+    text = response.text
+    assert "getUserMedia" in text
+    assert "demoInitCameraPickers" in text
+    assert "demoCameraStopAll" in text
+    assert "DataTransfer" in text
+
+
+def test_demo_static_dashboard_js(demo_enabled_client: TestClient) -> None:
+    response = demo_enabled_client.get("/demo/static/dashboard.js")
+    assert response.status_code == 200
+    text = response.text
+    assert "verify-history" in text
+    assert "admin/drivers" in text
+    assert "admin/users" in text
+    assert "btn-delete-user" in text
+    assert "initDashboard" in text
 
 
 def test_demo_static_login_js_stores_token(demo_enabled_client: TestClient) -> None:
@@ -74,3 +104,5 @@ def test_register_page_includes_register_js(demo_enabled_client: TestClient) -> 
     response = demo_enabled_client.get("/demo/register")
     assert response.status_code == 200
     assert "/demo/static/register.js" in response.text
+    assert "/demo/static/camera.js" in response.text
+    assert 'data-demo-camera' in response.text

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db.models import Driver, RegisterRequest, VerifyRequest
@@ -57,6 +57,20 @@ class DriverRepository:
         self._session.flush()
         return driver
 
+    def list_all(self, *, limit: int = 200) -> list[Driver]:
+        """List drivers newest first (demo admin dashboard)."""
+        stmt = select(Driver).order_by(Driver.created_at.desc()).limit(limit)
+        return list(self._session.scalars(stmt))
+
+    def delete_by_driver_id(self, driver_id: str) -> bool:
+        """Delete driver row; caller commits."""
+        driver = self.get_by_driver_id(driver_id)
+        if driver is None:
+            return False
+        self._session.delete(driver)
+        self._session.flush()
+        return True
+
 
 class VerifyRequestRepository:
     """Insert audit rows for POST /verify (async caller commits after insert)."""
@@ -97,6 +111,24 @@ class VerifyRequestRepository:
             select(VerifyRequest).where(VerifyRequest.request_id == request_id)
         )
 
+    def list_by_driver_id(self, driver_id: str, *, limit: int = 50) -> list[VerifyRequest]:
+        """Verify audit rows for one driver, newest first."""
+        stmt = (
+            select(VerifyRequest)
+            .where(VerifyRequest.driver_id == driver_id)
+            .order_by(VerifyRequest.created_at.desc())
+            .limit(limit)
+        )
+        return list(self._session.scalars(stmt))
+
+    def delete_by_driver_id(self, driver_id: str) -> int:
+        """Delete verify audit rows for a driver; caller commits."""
+        result = self._session.execute(
+            delete(VerifyRequest).where(VerifyRequest.driver_id == driver_id)
+        )
+        self._session.flush()
+        return int(result.rowcount or 0)
+
 
 class RegisterRequestRepository:
     """Insert audit rows for POST /drivers/register (async caller commits after insert)."""
@@ -134,3 +166,11 @@ class RegisterRequestRepository:
         return self._session.scalar(
             select(RegisterRequest).where(RegisterRequest.request_id == request_id)
         )
+
+    def delete_by_driver_id(self, driver_id: str) -> int:
+        """Delete register audit rows for a driver; caller commits."""
+        result = self._session.execute(
+            delete(RegisterRequest).where(RegisterRequest.driver_id == driver_id)
+        )
+        self._session.flush()
+        return int(result.rowcount or 0)

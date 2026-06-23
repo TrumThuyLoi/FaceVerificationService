@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, inspect, select, text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
@@ -15,8 +15,10 @@ from app.db.models import DemoUser
 from app.db.session import get_engine, get_session_factory
 from app.main import create_app
 
-pytestmark = pytest.mark.db
+from app.demo.defaults import DEMO_DEFAULT_DRIVER_PASSWORD
+from tests.support.demo_pair import purge_demo_pair_id
 
+pytestmark = pytest.mark.db
 
 def _postgres_available() -> bool:
     try:
@@ -50,19 +52,10 @@ def demo_client(require_demo_db: None) -> Iterator[TestClient]:
     get_settings.cache_clear()
 
 
-def _delete_demo_user(username: str) -> None:
-    session = get_session_factory()()
-    try:
-        session.execute(delete(DemoUser).where(DemoUser.username == username))
-        session.commit()
-    finally:
-        session.close()
-
-
 def test_register_and_login_flow(demo_client: TestClient) -> None:
-    username = "demo_user_11_1"
-    password = "demo-pass-123"
-    _delete_demo_user(username)
+    username = "D0004"
+    password = DEMO_DEFAULT_DRIVER_PASSWORD
+    purge_demo_pair_id(username)
     try:
         register = demo_client.post(
             "/demo/register",
@@ -97,13 +90,13 @@ def test_register_and_login_flow(demo_client: TestClient) -> None:
         assert good_login.status_code == 303
         assert good_login.headers["location"] == "/demo"
     finally:
-        _delete_demo_user(username)
+        purge_demo_pair_id(username)
 
 
 def test_register_duplicate_username(demo_client: TestClient) -> None:
-    username = "demo_dup_user"
-    password = "demo-pass-123"
-    _delete_demo_user(username)
+    username = "D0005"
+    password = DEMO_DEFAULT_DRIVER_PASSWORD
+    purge_demo_pair_id(username)
     try:
         first = demo_client.post(
             "/demo/register",
@@ -120,4 +113,4 @@ def test_register_duplicate_username(demo_client: TestClient) -> None:
         assert duplicate.status_code == 409
         assert "Username đã tồn tại" in duplicate.text
     finally:
-        _delete_demo_user(username)
+        purge_demo_pair_id(username)
